@@ -1,0 +1,32 @@
+# Servidor UnityLink con HTTPS automático (Let's Encrypt) vía Caddy.
+# 1) Apunta tu dominio (registro A) a la IP del servidor.
+# 2) DOMAIN=link.tudominio.com docker compose up -d
+services:
+  unitylink:
+    build: ../server
+    restart: unless-stopped
+    environment:
+      - PORT=8080
+      - PUBLIC_URL=https://${DOMAIN}
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - unitylink
+
+volumes:
+  caddy_data:
+  caddy_config:

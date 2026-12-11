@@ -1,0 +1,13 @@
+# Despliegue en un clic en Render.com (HTTPS + WebSocket incluidos)
+services:
+  - type: web
+    name: unitylink
+    runtime: node
+    rootDir: server
+    plan: free   # cambia a "starter" para que nunca se duerma
+    buildCommand: echo "sin dependencias"
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

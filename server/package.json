@@ -1,0 +1,12 @@
+{
+  "name": "unitylink-server",
+  "version": "1.0.0",
+  "description": "UnityLink relay server: plugin -> clientes en tiempo real",
+  "main": "server.js",
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/smoke.js"
+  }
+}
