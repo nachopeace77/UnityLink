@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07090f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>UnityLink · Peace Audio Labs</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="bg"><div class="glow g1"></div><div class="glow g2"></div><div class="grain"></div></div>
+
+<header class="top">
+  <a class="brand" href="/" aria-label="UnityLink">
+    <svg class="wave" viewBox="0 0 120 64" aria-hidden="true"><defs><linearGradient id="wg" x1="0" x2="1"><stop offset="0" stop-color="#3fa9ff"/><stop offset="1" stop-color="#2ef2c9"/></linearGradient></defs>
+      <path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="url(#wg)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="word"><b>UNITY</b><i>LINK</i></span>
+  </a>
+  <div class="topRight"><div id="pill" class="pill hidden"><span class="dot"></span><span id="pillText">CONECTANDO</span></div><button id="langBtn" class="langBtn" type="button" aria-label="Language / Idioma"><span data-l="es">ES</span><span data-l="en">EN</span></button></div>
+</header>
+
+<main>
+  <!-- Ingresar código -->
+  <section id="home" class="screen hidden">
+    <h1><span data-i18n="home_h1a">Escucha la sesión</span><br><span class="grad" data-i18n="home_h1b">en tiempo real.</span></h1>
+    <p class="lead" data-i18n="home_lead">Tu ingeniero te envió un código o un link. Ingrésalo para escuchar la mezcla en vivo, con calidad de estudio, desde cualquier lugar del mundo.</p>
+    <form id="codeForm" class="card form">
+      <label data-i18n="room_code">Código de sala</label>
+      <input id="codeInput" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="K7Q 2XM" required>
+      <button class="btn primary" type="submit" data-i18n="enter">Entrar</button>
+    </form>
+  </section>
+
+  <!-- Unirse -->
+  <section id="join" class="screen hidden">
+    <div class="eyebrow"><span data-i18n="room">SALA</span> <span id="joinRoom"></span></div>
+    <h1 id="joinTitle"><span data-i18n="join_h1a">Estás invitado a escuchar</span><br><span class="grad" data-i18n="join_h1b">la sesión en vivo.</span></h1>
+    <form id="joinForm" class="card form">
+      <label for="nameInput" data-i18n="your_name">Tu nombre</label>
+      <input id="nameInput" maxlength="40" autocomplete="name" placeholder="Ej. Ana" data-i18n-ph="name_ph" required>
+      <div id="passWrap" class="hidden">
+        <label for="passInput" data-i18n="password">Contraseña</label>
+        <input id="passInput" type="password" maxlength="64" autocomplete="off" placeholder="La que te dio el estudio" data-i18n-ph="pass_ph">
+      </div>
+      <div id="joinError" class="error hidden"></div>
+      <button class="btn primary big" type="submit">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        <span data-i18n="listen_live">Escuchar en vivo</span>
+      </button>
+      <p class="hint" data-i18n="join_hint">Usa audífonos o monitores para escuchar los detalles. Funciona en iPhone, Android y computadora.</p>
+    </form>
+  </section>
+
+  <!-- Reproductor -->
+  <section id="player" class="screen hidden">
+    <div class="studio">
+      <div class="eyebrow" id="studioEyebrow" data-i18n="live_from">EN VIVO DESDE</div>
+      <h2 id="studioName">Estudio</h2>
+    </div>
+
+    <div class="stage card">
+      <canvas id="viz"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="spinner"></div>
+        <div id="overlayText"></div>
+      </div>
+      <div class="stageFoot">
+        <div class="transport">
+          <span id="playState" class="state"></span>
+          <span id="position" class="pos">--:--</span>
+        </div>
+        <div class="stats"><span id="codecLabel">—</span><span class="sep">·</span><span id="latencyLabel">— ms</span></div>
+      </div>
+    </div>
+
+    <div class="controls card">
+      <div class="ctrl">
+        <div class="ctrlHead"><label data-i18n="volume">Volumen</label><span id="volLabel" class="val"></span></div>
+        <input id="volume" type="range" min="-40" max="0" step="0.5" value="0">
+      </div>
+      <div class="ctrl">
+        <div class="ctrlHead"><label data-i18n="level">Nivel recibido</label><span id="peakLabel" class="val">— dBFS</span></div>
+        <div class="meter"><div id="meterFill"></div><div id="meterHold"></div></div>
+      </div>
+      <div class="ctrl">
+        <label data-i18n="latency">Latencia</label>
+        <div class="seg" id="latencySeg">
+          <button data-l="0.08">Ultra</button>
+          <button data-l="0.18" class="on" data-i18n="lat_low">Baja</button>
+          <button data-l="0.35" data-i18n="lat_normal">Normal</button>
+          <button data-l="0.7" data-i18n="lat_stable">Estable</button>
+        </div>
+      </div>
+      <button id="muteBtn" class="btn ghost small" data-i18n="mute">Silenciar</button>
+    </div>
+
+    <div class="talk card" id="talkCard">
+      <div class="talkInfo">
+        <div class="eyebrow" data-i18n="tb_title">TALKBACK · HÁBLALE AL ESTUDIO</div>
+        <div class="sub" id="talkStatus"></div>
+        <div class="talkOpts">
+          <button id="lockBtn" class="btn ghost small" type="button" data-i18n="tb_lock">Dejar abierto</button>
+          <label class="chk"><input type="checkbox" id="duckChk" checked> <span data-i18n="tb_duck">Bajar la música mientras hablo</span></label>
+        </div>
+      </div>
+      <button id="talkBtn" class="talkBtn" type="button" aria-label="Mantén para hablar">
+        <span class="ring" id="talkRing"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        <span id="talkLabel" data-i18n="tb_hold">Mantén para hablar</span>
+      </button>
+    </div>
+
+    <div class="notes card">
+      <div class="notesHead">
+        <div>
+          <div class="eyebrow" data-i18n="notes_title">COMENTARIOS PARA EL ESTUDIO</div>
+          <div class="sub" data-i18n="notes_sub">Cada comentario se marca con el minuto exacto de la canción.</div>
+        </div>
+      </div>
+      <div id="feed" class="feed"></div>
+      <form id="chatForm" class="chat">
+        <span id="stamp" class="stamp">--:--</span>
+        <input id="chatInput" maxlength="500" autocomplete="off" placeholder="Ej. sube un poco la voz en el coro" data-i18n-ph="chat_ph">
+        <button class="btn primary" type="submit" data-i18n="send">Enviar</button>
+      </form>
+      <div class="quick">
+        <button data-q="q_vocal" data-i18n="q_vocal_l">+ Voz</button>
+        <button data-q="q_bass" data-i18n="q_bass_l">+ Bajo</button>
+        <button data-q="q_verb" data-i18n="q_verb_l">− Reverb</button>
+        <button data-q="q_bright" data-i18n="q_bright_l">+ Brillo</button>
+        <button data-q="q_love" data-i18n="q_love_l">Me encanta</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<footer class="foot"><span>UnityLink</span><span class="sep">·</span><a href="https://www.peaceaudiolabs.com" target="_blank" rel="noopener">Peace Audio Labs</a><span class="sep">·</span><span>Designed by <a href="https://www.nachopeace.com" target="_blank" rel="noopener">Nacho Peace</a></span><span class="sep">·</span><span>© <span id="year"></span></span></footer>
+
+<script src="/player.js" type="module"></script>
+</body>
+</html>
