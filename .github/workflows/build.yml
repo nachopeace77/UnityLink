@@ -1,0 +1,121 @@
+name: Build UnityLink
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  server:
+    name: Servidor (test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node server/test/smoke.js
+
+  plugin:
+    name: Plugin ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: macOS
+            os: macos-14
+          - name: Linux
+            os: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Dependencias Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev
+
+      - name: Configurar
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DUNITYLINK_BUILD_TESTS=ON
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Test de streaming (plugin -> servidor)
+        shell: bash
+        run: |
+          PORT=8080 node server/server.js &
+          sleep 1
+          T=build/UnityLinkStreamTest_artefacts/Release/UnityLinkStreamTest
+          [ -f "$T.exe" ] && T="$T.exe"
+          "$T" ws://127.0.0.1:8080 CITEST 1 4 44100
+          "$T" ws://127.0.0.1:8080 CITEST2 3 3 96000
+
+      - name: Captura de la interfaz
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist
+          build/UnityLinkSnapshot_artefacts/Release/UnityLinkSnapshot dist/UnityLink-interfaz.png || true
+
+      - name: Empaquetar macOS
+        if: runner.os == 'macOS'
+        run: |
+          A=build/UnityLink_artefacts/Release
+          mkdir -p dist/pkgroot/Library/Audio/Plug-Ins/VST3 dist/pkgroot/Library/Audio/Plug-Ins/Components dist/pkgroot/Applications
+          cp -R "$A/VST3/UnityLink.vst3" dist/pkgroot/Library/Audio/Plug-Ins/VST3/
+          cp -R "$A/AU/UnityLink.component" dist/pkgroot/Library/Audio/Plug-Ins/Components/
+          cp -R "$A/Standalone/UnityLink.app" dist/pkgroot/Applications/
+          for b in dist/pkgroot/Library/Audio/Plug-Ins/VST3/UnityLink.vst3 dist/pkgroot/Library/Audio/Plug-Ins/Components/UnityLink.component dist/pkgroot/Applications/UnityLink.app; do
+            codesign --force --deep --sign - "$b"
+          done
+          pkgbuild --root dist/pkgroot --identifier com.peaceaudiolabs.unitylink --version 1.1.0 --install-location / dist/UnityLink-macOS-Installer.pkg
+          (cd dist/pkgroot/Library/Audio/Plug-Ins && ditto -c -k --keepParent VST3/UnityLink.vst3 ../../../../UnityLink-macOS-VST3.zip && ditto -c -k --keepParent Components/UnityLink.component ../../../../UnityLink-macOS-AU.zip)
+          rm -rf dist/pkgroot
+          lipo -info "$A/VST3/UnityLink.vst3/Contents/MacOS/UnityLink"
+
+      - name: Empaquetar Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $A = "build/UnityLink_artefacts/Release"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "$A/VST3/UnityLink.vst3" -DestinationPath dist/UnityLink-Windows-VST3.zip
+          Compress-Archive -Path "$A/Standalone/UnityLink.exe" -DestinationPath dist/UnityLink-Windows-Standalone.zip
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc installer\windows.iss
+          if ($LASTEXITCODE -ne 0) { Write-Warning "No se pudo crear el instalador; los .zip siguen disponibles" }
+          exit 0
+
+      - name: Empaquetar Linux
+        if: runner.os == 'Linux'
+        run: |
+          A=build/UnityLink_artefacts/Release
+          (cd "$A/VST3" && zip -qr "$GITHUB_WORKSPACE/dist/UnityLink-Linux-VST3.zip" UnityLink.vst3)
+          (cd "$A/Standalone" && zip -q "$GITHUB_WORKSPACE/dist/UnityLink-Linux-Standalone.zip" UnityLink)
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityLink-${{ matrix.name }}
+          path: dist/*
+
+      - name: Publicar release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
