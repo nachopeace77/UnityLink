@@ -32,13 +32,26 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "installerIcon": "build/studio_header.ico",
+      "uninstallerIcon": "build/studio_header.ico",
+      "installerHeaderIcon": "build/studio_header.ico",
+      "installerSidebar": "build/studio_wizard.bmp",
+      "uninstallerSidebar": "build/studio_wizard.bmp"
     },
     "mac": {
       "target": [{ "target": "dmg", "arch": ["universal"] }, { "target": "zip", "arch": ["universal"] }],
       "icon": "build/icon.png",
       "category": "public.app-category.music",
       "artifactName": "UnityLink-Studio-macOS.${ext}"
+    },
+    "dmg": {
+      "background": "build/studio_dmg_bg.png",
+      "window": { "width": 660, "height": 420 },
+      "contents": [
+        { "x": 180, "y": 260, "type": "file" },
+        { "x": 480, "y": 260, "type": "link", "path": "/Applications" }
+      ]
     }
   }
 }
