@@ -28,7 +28,7 @@ const I18N = {
     hashing: 'Preparando verificación…', uploading: 'Subiendo', checking: 'Verificando…', done: 'Subido y verificado', failed: 'Error',
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
     up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', leave: 'Hay subidas en curso. ¿Salir igual?',
-    cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.',
+    cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
   },
   en: {
     logout: 'Log out', login_a: 'Studio', login_b: 'panel.', password: 'Password', enter: 'Enter',
@@ -49,7 +49,7 @@ const I18N = {
     hashing: 'Preparing verification…', uploading: 'Uploading', checking: 'Verifying…', done: 'Uploaded and verified', failed: 'Error',
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
     up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', leave: 'Uploads are in progress. Leave anyway?',
-    cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.',
+    cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
   },
 };
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
@@ -178,17 +178,29 @@ function renderProject() {
   renderTracks();
 }
 
+function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz` : ''; }
+
 function renderTracks() {
   const p = S.p;
   const counts = p.commentCounts || {};
   $('#tList').innerHTML = p.tracks.map((tr, i) => {
     const eff = p.locked || tr.locked;
+    const pills = [
+      `<span class="pill">${esc(tr.format)}</span>`,
+      fmtHz(tr.sampleRate) ? `<span class="pill">${fmtHz(tr.sampleRate)}</span>` : '',
+      `<span class="pill">${fmt(tr.duration)}</span>`,
+      `<span class="pill">${mb(tr.size)}</span>`,
+      `<span class="pill ok">✓ ${t('verified')}</span>`,
+      typeof tr.lufs === 'number' ? `<span class="pill spec">${tr.lufs.toFixed(1)} LUFS</span>` : '',
+      typeof tr.rms === 'number' ? `<span class="pill spec">${tr.rms.toFixed(1)} dB RMS</span>` : '',
+      tr.approved ? `<span class="pill approvedPill">✓ ${t('approved_by_client')}</span>` : '',
+    ].filter(Boolean).join('');
     return `
     <div class="atrk" data-id="${tr.id}">
       <span class="n muted center" style="font-weight:600">${i + 1}</span>
       <div class="grow">
         <input class="title" value="${esc(tr.title)}" data-act="title" maxlength="160">
-        <div class="muted" style="font-size:12.5px;padding:0 10px">${esc(tr.format)}${tr.sampleRate ? ' · ' + (tr.sampleRate / 1000).toFixed(tr.sampleRate % 1000 ? 1 : 0) + ' kHz' : ''} · ${fmt(tr.duration)} · ${mb(tr.size)} · <span class="ok">✓ ${t('verified')}</span>${typeof tr.lufs === 'number' ? ` · <span class="spec">${tr.lufs.toFixed(1)} LUFS</span>` : ''}${typeof tr.rms === 'number' ? ` · <span class="spec">${tr.rms.toFixed(1)} dB RMS</span>` : ''}${tr.approved ? ` · <span class="spec" style="color:var(--mint)">✓ ${LANG === 'es' ? 'Aprobada por el cliente' : 'Approved by client'}</span>` : ''}</div>
+        <div class="aMeta">${pills}</div>
       </div>
       <div class="tools">
         <button class="btn small${eff ? '' : ' ghost'}" data-act="lock" type="button" ${p.locked ? 'disabled title="' + t('lock_all_on').replace(/<[^>]+>/g, '') + '"' : ''}
