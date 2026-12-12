@@ -416,6 +416,19 @@ UnityLinkEditor::UnityLinkEditor (UnityLinkProcessor& p)
 
     root.addChildComponent (settingsPanel);
 
+    // Aviso de version nueva disponible: no hace nada por su cuenta, solo abre
+    // el link de descarga en el navegador del sistema cuando se hace clic.
+    root.addChildComponent (updateLink);
+    updateLink.setJustificationType (juce::Justification::centredLeft);
+    updateLink.setFont (Fonts::get (Fonts::SemiBold, 12.0f, 0.03f), false, juce::Justification::centredLeft);
+    updateLink.setColour (juce::HyperlinkButton::textColourId, Palette::mint);
+    updateChecker.checkAsync ([this] (juce::String newVersion, juce::String downloadUrl)
+    {
+        updateLink.setButtonText (T ("Version ", "Version ") + newVersion + T (" disponible — clic para descargar", " available — click to download"));
+        updateLink.setURL (juce::URL (downloadUrl));
+        updateLink.setVisible (true);
+    });
+
     liveButton.onClick = [this]
     {
         if (proc.settings.serverUrl.isEmpty())
@@ -529,12 +542,13 @@ void UnityLinkEditor::layout()
     settingsPanel.setBounds (0, 0, baseW, baseH);
     pillArea = { baseW - 24 - 110 - 12 - 230, 26, 230, 34 };
     settingsButton.setBounds (baseW - 24 - 110, 26, 110, 34);
+    updateLink.setBounds (118, 74, 420, 16);
 
     leftCard  = { 24, 92, 300, 484 };
     midCard   = { 340, 92, 300, 484 };
     rightCard = { 656, 92, 300, 484 };
 
-    // Transmisión
+    // Transmision
     {
         auto r = leftCard.reduced (20);
         liveButton.setBounds (r.getX() + (r.getWidth() - 206) / 2, r.getY() + 22, 206, 206);
@@ -596,7 +610,7 @@ void UnityLinkEditor::paintRoot (juce::Graphics& g)
         g.drawText (U8 ("REAL-TIME REMOTE LISTENING  ·  v" UNITYLINK_VERSION), x0 + 2, 56, 420, 16, juce::Justification::centredLeft);
     }
 
-    // Píldora de estado
+    // Pildora de estado
     {
         auto pill = pillArea.toFloat();
         g.setColour (Palette::card);
@@ -628,7 +642,7 @@ void UnityLinkEditor::paintRoot (juce::Graphics& g)
     drawCard (g, midCard);
     drawCard (g, rightCard);
 
-    // --- Transmisión
+    // --- Transmision
     {
         auto r = leftCard.reduced (20);
         drawLabel (g, T ("TRANSMISIÓN", "BROADCAST"), r.getX(), r.getY(), r.getWidth());
@@ -761,8 +775,8 @@ void UnityLinkEditor::paintRoot (juce::Graphics& g)
         g.setFont (labelFont);
         g.drawText (label, (int) x, (int) y0, (int) sigBlockW + 6, 11, juce::Justification::centredLeft);
 
-        // Mismo degradado de 3 tonos que usa la firma en los demás plugins de la marca
-        // (blanco → menta pálido → menta → azul de marca).
+        // Mismo degradado de 3 tonos que usa la firma en los demas plugins de la
+        // marca (blanco -> menta palido -> menta -> azul de marca).
         juce::ColourGradient sigGrad (juce::Colours::white, x, y0 + 12.0f, Palette::blue, x + sigW, y0 + 12.0f, false);
         sigGrad.addColour (0.35, juce::Colour (0xffd6fbf3));
         sigGrad.addColour (0.72, Palette::mint);

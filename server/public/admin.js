@@ -63,7 +63,7 @@ const I18N = {
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
-const S = { projects: [], p: null, open: {}, uploading: 0, playing: null };
+const S = { projects: [], p: null, open: {}, uploading: 0, playing: null, comments: {} };
 const audio = new Audio();
 audio.preload = 'metadata';
 const ICON = {
@@ -172,7 +172,7 @@ $('#createForm').addEventListener('submit', async (e) => {
 
 // ------------------------------------------------------------ proyecto
 async function openProject(id) {
-  if (!S.p || S.p.id !== id) { S.open = {}; stopPlayer(); }
+  if (!S.p || S.p.id !== id) { S.open = {}; S.comments = {}; stopPlayer(); }
   S.p = await api(`/api/admin/projects/${id}`);
   renderProject();
   show('#project');
@@ -270,7 +270,16 @@ $('#coverFile').addEventListener('change', async (e) => {
   toast(t('saved'));
 });
 
-// ------------------------------------------------------------ reproductor (estilo Samply: barra arrastrable)
+// ------------------------------------------------------------ reproductor (estilo Samply: barra arrastrable + marcas de comentarios)
+function renderPins() {
+  const pins = $('#pins');
+  if (!pins) return;
+  const d = audio.duration;
+  const list = S.comments[S.playing] || [];
+  pins.innerHTML = d ? list.filter((c) => c.pos != null).map((c) => `<span class="pin" style="left:${Math.min(100, (c.pos / d) * 100)}%"></span>`).join('') : '';
+}
+audio.addEventListener('loadedmetadata', renderPins);
+
 function playTrack(id) {
   const tr = S.p.tracks.find((x) => x.id === id);
   if (!tr) return;
@@ -279,8 +288,10 @@ function playTrack(id) {
   audio.src = `/media/admin/${S.p.id}/${id}`;
   $('#nowTitle').textContent = tr.title;
   $('#playerBar').classList.remove('hidden');
+  $('#pins').innerHTML = '';
   audio.play().catch(() => {});
   renderTracks();
+  if (!S.comments[id]) loadComments(id); else renderPins();
 }
 function setPlayIcon() { $('#playIco').innerHTML = audio.paused ? '<path d="M8 5v14l11-7z" fill="currentColor"/>' : '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>'; renderTracks(); }
 audio.addEventListener('play', setPlayIcon);
@@ -321,6 +332,15 @@ $('#next').addEventListener('click', () => {
 }
 
 $('#tList').addEventListener('click', async (e) => {
+  const posBtn = e.target.closest('[data-pos]');
+  if (posBtn) {
+    if (posBtn.dataset.pos === '') return;
+    const trackId = posBtn.closest('[data-com]').dataset.com;
+    if (S.playing !== trackId) playTrack(trackId);
+    audio.currentTime = Number(posBtn.dataset.pos);
+    audio.play().catch(() => {});
+    return;
+  }
   const b = e.target.closest('[data-act]');
   if (!b || b.tagName === 'INPUT') return;
   const row = b.closest('.atrk');
@@ -347,11 +367,14 @@ $('#tList').addEventListener('change', (e) => {
 $('#tList').addEventListener('keydown', (e) => { if (e.target.dataset.act === 'title' && e.key === 'Enter') e.target.blur(); });
 
 async function loadComments(trackId) {
+  const list = await api(`/api/admin/projects/${S.p.id}/comments/${trackId}`);
+  S.comments[trackId] = list;
+  if (trackId === S.playing) renderPins();
   const box = document.querySelector(`[data-com="${trackId}"] .cmtList`);
   if (!box) return;
-  const list = await api(`/api/admin/projects/${S.p.id}/comments/${trackId}`);
   box.innerHTML = list.map((c) => `
-    <div class="cm${c.role === 'studio' ? ' studio' : ''}"><span class="t">${c.pos != null ? fmt(c.pos) : '--:--'}</span>
+    <div class="cm${c.role === 'studio' ? ' studio' : ''}">
+      <button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>
       <div><div class="who">${esc(c.from)}</div><div class="txt">${esc(c.text)}</div></div>
       <button class="x" type="button" data-cdel="${c.id}" aria-label="${t('del')}">×</button></div>`).join('');
 }
@@ -360,9 +383,11 @@ $('#tList').addEventListener('submit', async (e) => {
   const box = e.target.closest('[data-com]');
   const text = e.target.elements.text.value.trim();
   if (!text) return;
-  await api(`/api/admin/projects/${S.p.id}/comments/${box.dataset.com}`, { method: 'POST', body: { text } });
+  const trackId = box.dataset.com;
+  const body = trackId === S.playing ? { text, pos: audio.currentTime || 0 } : { text };
+  await api(`/api/admin/projects/${S.p.id}/comments/${trackId}`, { method: 'POST', body });
   e.target.elements.text.value = '';
-  loadComments(box.dataset.com);
+  loadComments(trackId);
 });
 $('#tList').addEventListener('click', async (e) => {
   const x = e.target.closest('[data-cdel]');
