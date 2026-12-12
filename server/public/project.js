@@ -15,6 +15,7 @@ const I18N = {
     lock_title: 'Descarga deshabilitada', lock_text: 'La descarga de este material está deshabilitada hasta completar el pago del proyecto. Puedes seguir escuchándolo aquí.',
     ok: 'Entendido', download: 'Descargar', locked: 'Descarga bloqueada', need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
     err: 'No se pudo enviar. Revisa tu conexión.', play_err: 'Este navegador no puede reproducir este formato.',
+    versions: 'versiones', approve: 'APROBAR', approved: '✓ APROBADA', approve_sent: 'Preferencia guardada',
   },
   en: {
     nf_a: 'This link', nf_b: 'is not available.', nf_lead: 'The studio may have changed or removed the project. Ask your engineer for a new link.',
@@ -25,6 +26,7 @@ const I18N = {
     lock_title: 'Download disabled', lock_text: 'Downloading this material is disabled until the project is paid in full. You can keep listening here.',
     ok: 'Got it', download: 'Download', locked: 'Download locked', need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
     err: 'Could not send. Check your connection.', play_err: 'This browser cannot play this format.',
+    versions: 'versions', approve: 'APPROVE', approved: '✓ APPROVED', approve_sent: 'Preference saved',
   },
 };
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
@@ -51,7 +53,7 @@ function applyLanguage() {
   for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
   for (const s of document.querySelectorAll('#langBtn span')) s.classList.toggle('on', s.dataset.l === LANG);
   $('#cmtList').dataset.empty = t('empty');
-  if (S.album) { renderMeta(); renderTracks(); renderComments(); }
+  if (S.album) { renderMeta(); renderTracks(); renderComments(); renderVersions(); }
 }
 $('#langBtn').addEventListener('click', () => { LANG = LANG === 'es' ? 'en' : 'es'; store.set('ul_lang', LANG); applyLanguage(); });
 
@@ -64,6 +66,37 @@ function renderMeta() {
 }
 
 function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz` : ''; }
+
+// Versiones: canciones subidas con el mismo título se agrupan como v1, v2, v3…
+// en el orden en que se subieron, para que el cliente apruebe la que prefiera.
+function versionGroups() {
+  const by = new Map();
+  for (const tr of S.album.tracks) {
+    const key = (tr.title || '').trim().toLowerCase();
+    if (!by.has(key)) by.set(key, []);
+    by.get(key).push(tr);
+  }
+  return [...by.values()].filter((g) => g.length > 1);
+}
+
+function renderVersions() {
+  const box = $('#versions');
+  if (!box) return;
+  const groups = versionGroups();
+  if (!groups.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  box.innerHTML = groups.map((g) => `
+    <div class="verGroup">
+      <div class="eyebrow">${esc(g[0].title)} <span>${g.length} ${t('versions')}</span></div>
+      ${g.map((v, i) => `
+        <div class="verRow">
+          <div class="verLeft"><span class="verBadge">v${g.length - i}</span>
+            <span class="verMeta"><b>${esc(v.title)}</b> · ${esc(v.format || '')}${fmtHz(v.sampleRate) ? ' · ' + fmtHz(v.sampleRate) : ''}</span></div>
+          <button class="approveBtn${v.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${v.id}">
+            ${v.approved ? t('approved') : t('approve')}</button>
+        </div>`).join('')}
+    </div>`).join('');
+}
 
 function renderTracks() {
   const ol = $('#tracks');
@@ -122,6 +155,19 @@ $('#tracks').addEventListener('click', (e) => {
   if (i === S.idx) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); } else select(i, true);
 });
 document.addEventListener('click', (e) => { if (S.infoOpen != null && !e.target.closest('.infoWrap')) { S.infoOpen = null; renderTracks(); } });
+
+$('#versions')?.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-approve]');
+  if (!b) return;
+  b.disabled = true;
+  const id = b.dataset.approve;
+  const tr = S.album.tracks.find((x) => x.id === id);
+  try {
+    const r = await fetch(`/api/p/${token}/approve/${id}`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ approved: !(tr && tr.approved) }) });
+    if (r.ok) { S.album = await r.json(); renderVersions(); renderTracks(); toast(t('approve_sent')); }
+  } finally { b.disabled = false; }
+});
 $('#lockOk').addEventListener('click', () => $('#lockModal').classList.add('hidden'));
 $('#lockModal').addEventListener('click', (e) => { if (e.target.id === 'lockModal') $('#lockModal').classList.add('hidden'); });
 
@@ -230,6 +276,7 @@ async function boot() {
   $('#cover').innerHTML = a.cover ? `<img class="cover" alt="" src="/media/p/${token}/cover?v=${a.coverV}">` : ICON.disc;
   renderMeta();
   renderTracks();
+  renderVersions();
   show('#album');
   if (a.tracks.length) select(0, false);
 }
