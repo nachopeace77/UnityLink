@@ -32,7 +32,7 @@ const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
 const token = (location.pathname.match(/\/p\/([A-Za-z0-9]{16,40})/) || [])[1];
 const audio = $('#audio');
-const S = { album: null, idx: -1, comments: [], durations: {} };
+const S = { album: null, idx: -1, comments: [], durations: {}, infoOpen: null };
 
 const ICON = {
   play: '<path d="M8 5v14l11-7z" fill="currentColor"/>',
@@ -63,13 +63,22 @@ function renderMeta() {
   $('#meta').textContent = `${a.tracks.length} ${a.tracks.length === 1 ? t('song') : t('songs')}${total ? ' · ' + fmt(total) : ''}`;
 }
 
+function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz` : ''; }
+
 function renderTracks() {
   const ol = $('#tracks');
   ol.innerHTML = S.album.tracks.map((tr, i) => `
     <li class="trk${i === S.idx ? ' on' : ''}" data-i="${i}">
       <span class="n">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="16" height="16">' + ICON.pause + '</svg>' : tr.n}</span>
-      <div class="grow"><div class="tt ell">${esc(tr.title)}</div><div class="sub">${esc(tr.format || '')}</div></div>
+      <div class="grow"><div class="tt ell">${esc(tr.title)}</div><div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)].filter(Boolean).join(' · ')}</div></div>
       <span class="dur">${dur(tr) ? fmt(dur(tr)) : ''}</span>
+      <span class="infoWrap">
+        <button class="iconBtn info" data-info="${i}" type="button" aria-label="LUFS y RMS" title="LUFS y RMS">⋯</button>
+        ${S.infoOpen === i ? `<div class="infoPop">
+            <div class="infoRow"><span>LUFS</span><b>${typeof tr.lufs === 'number' ? tr.lufs.toFixed(1) : '—'}</b></div>
+            <div class="infoRow"><span>RMS</span><b>${typeof tr.rms === 'number' ? tr.rms.toFixed(1) + ' dB' : '—'}</b></div>
+          </div>` : ''}
+      </span>
       <button class="iconBtn${tr.locked ? ' locked' : ''}" data-dl="${i}" type="button" title="${tr.locked ? t('locked') : t('download')}" aria-label="${tr.locked ? t('locked') : t('download')}">
         <svg viewBox="0 0 24 24">${tr.locked ? ICON.lock : ICON.dl}</svg></button>
     </li>`).join('');
@@ -98,6 +107,8 @@ function select(i, autoplay) {
 }
 
 $('#tracks').addEventListener('click', (e) => {
+  const info = e.target.closest('[data-info]');
+  if (info) { e.stopPropagation(); const i = Number(info.dataset.info); S.infoOpen = S.infoOpen === i ? null : i; renderTracks(); return; }
   const dl = e.target.closest('[data-dl]');
   if (dl) {
     const tr = S.album.tracks[Number(dl.dataset.dl)];
@@ -110,6 +121,7 @@ $('#tracks').addEventListener('click', (e) => {
   const i = Number(li.dataset.i);
   if (i === S.idx) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); } else select(i, true);
 });
+document.addEventListener('click', (e) => { if (S.infoOpen != null && !e.target.closest('.infoWrap')) { S.infoOpen = null; renderTracks(); } });
 $('#lockOk').addEventListener('click', () => $('#lockModal').classList.add('hidden'));
 $('#lockModal').addEventListener('click', (e) => { if (e.target.id === 'lockModal') $('#lockModal').classList.add('hidden'); });
 
