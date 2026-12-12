@@ -1,0 +1,52 @@
+name: Build UnityLink Studio (desktop)
+
+# Manual a propósito: esta app se compila solo cuando se dispara a mano
+# (Actions → Build UnityLink Studio (desktop) → Run workflow), nunca con cada push.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    name: Escritorio ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            script: dist:win
+          - name: macOS
+            os: macos-latest
+            script: dist:mac
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar dependencias
+        working-directory: desktop
+        run: npm install
+
+      - name: Generar ícono (desde el SVG de la marca)
+        working-directory: desktop
+        run: node -e "require('sharp')('../server/public/icon.svg',{density:384}).resize(1024,1024).png().toFile('build/icon.png').then(()=>console.log('ok'))"
+
+      - name: Compilar
+        working-directory: desktop
+        run: npm run ${{ matrix.script }}
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityLink-Studio-${{ matrix.name }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.dmg
+          if-no-files-found: error
