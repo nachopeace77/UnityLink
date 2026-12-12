@@ -24,6 +24,26 @@ namespace Palette
     const juce::Colour amber     { 0xffffc857 };
 }
 
+#if UNITYLINK_HAS_FONTS
+/** Las 4 tipografías embebidas, cargadas una sola vez y compartidas entre
+    todas las instancias del plugin (en vez de "static" dentro de una
+    función): así evitamos el riesgo de crash al cerrar el DAW por el orden
+    de destrucción de los "static" de una librería dinámica. JUCE resuelve
+    esto justamente con SharedResourcePointer: crea el recurso la primera
+    vez que hace falta y lo destruye cuando la última instancia lo suelta. */
+struct UnityLinkFontData
+{
+    UnityLinkFontData()
+        : light    (juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowLight_ttf,    (size_t) BinaryData::BarlowLight_ttfSize)),
+          medium   (juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowMedium_ttf,   (size_t) BinaryData::BarlowMedium_ttfSize)),
+          semiBold (juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowSemiBold_ttf, (size_t) BinaryData::BarlowSemiBold_ttfSize)),
+          script   (juce::Typeface::createSystemTypefaceFor (BinaryData::AlluraRegular_ttf,  (size_t) BinaryData::AlluraRegular_ttfSize))
+    {}
+
+    juce::Typeface::Ptr light, medium, semiBold, script;
+};
+#endif
+
 struct Fonts
 {
     enum Weight { Light, Medium, SemiBold };
@@ -31,12 +51,14 @@ struct Fonts
     static juce::Typeface::Ptr typeface (Weight w)
     {
        #if UNITYLINK_HAS_FONTS
-        static juce::Typeface::Ptr faces[3] = {
-            juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowLight_ttf,    (size_t) BinaryData::BarlowLight_ttfSize),
-            juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowMedium_ttf,   (size_t) BinaryData::BarlowMedium_ttfSize),
-            juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowSemiBold_ttf, (size_t) BinaryData::BarlowSemiBold_ttfSize)
-        };
-        return faces[w];
+        juce::SharedResourcePointer<UnityLinkFontData> fd;
+        switch (w)
+        {
+            case Light:    return fd->light;
+            case Medium:   return fd->medium;
+            case SemiBold: return fd->semiBold;
+        }
+        return nullptr;
        #else
         juce::ignoreUnused (w);
         return nullptr;
@@ -49,6 +71,26 @@ struct Fonts
         if (auto tf = typeface (w)) o = o.withTypeface (tf);
         else if (w == SemiBold)     o = o.withStyle ("Bold");
         return juce::Font (o.withHeight (height).withKerningFactor (tracking));
+    }
+
+    /** Allura: la cursiva de la firma "Nacho Peace" (la misma fuente que usan
+        los demás plugins de Peace Audio Labs). */
+    static juce::Typeface::Ptr scriptTypeface()
+    {
+       #if UNITYLINK_HAS_FONTS
+        juce::SharedResourcePointer<UnityLinkFontData> fd;
+        return fd->script;
+       #else
+        return nullptr;
+       #endif
+    }
+
+    static juce::Font script (float height)
+    {
+        juce::FontOptions o;
+        if (auto tf = scriptTypeface()) o = o.withTypeface (tf);
+        else                            o = o.withStyle ("Italic"); // respaldo si no hay binario embebido
+        return juce::Font (o.withHeight (height));
     }
 };
 

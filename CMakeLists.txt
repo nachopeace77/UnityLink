@@ -50,16 +50,21 @@ FetchContent_MakeAvailable(qrcodegen)
 add_library(ul_qrcodegen STATIC ${qrcodegen_SOURCE_DIR}/cpp/qrcodegen.cpp)
 target_include_directories(ul_qrcodegen PUBLIC ${qrcodegen_SOURCE_DIR}/cpp)
 
-# ---------------------------------------------------------------- Fuentes (Barlow, OFL)
+# ---------------------------------------------------------------- Fuentes (Barlow + Allura, OFL)
+# Allura es la cursiva de la firma "Nacho Peace" (la misma que usan los otros
+# plugins de Peace Audio Labs, p.ej. UnityFlow). Cada fuente vive en su propia
+# carpeta dentro de google/fonts (ofl/<familia>/Archivo.ttf).
 set(UL_FONT_DIR "${CMAKE_BINARY_DIR}/fonts")
 set(UL_FONT_FILES "")
-foreach(f Barlow-Light Barlow-Medium Barlow-SemiBold)
+foreach(f Barlow-Light Barlow-Medium Barlow-SemiBold Allura-Regular)
+    string(REGEX REPLACE "-.*" "" ulFam "${f}")
+    string(TOLOWER "${ulFam}" ulFamLower)
     set(dst "${UL_FONT_DIR}/${f}.ttf")
     if(NOT EXISTS "${dst}" AND UNITYLINK_LOCAL_FONTS AND EXISTS "${UNITYLINK_LOCAL_FONTS}/${f}.ttf")
         file(COPY "${UNITYLINK_LOCAL_FONTS}/${f}.ttf" DESTINATION "${UL_FONT_DIR}")
     endif()
     if(NOT EXISTS "${dst}")
-        file(DOWNLOAD "https://raw.githubusercontent.com/google/fonts/main/ofl/barlow/${f}.ttf" "${dst}" STATUS st)
+        file(DOWNLOAD "https://raw.githubusercontent.com/google/fonts/main/ofl/${ulFamLower}/${f}.ttf" "${dst}" STATUS st)
         list(GET st 0 code)
         if(NOT code EQUAL 0)
             file(REMOVE "${dst}")
@@ -121,14 +126,14 @@ target_compile_definitions(UnityLink PUBLIC
     JUCE_DISPLAY_SPLASH_SCREEN=0
     UNITYLINK_VERSION="${PROJECT_VERSION}")
 
-if(UL_FONT_COUNT EQUAL 3)
+if(UL_FONT_COUNT EQUAL 4)
     juce_add_binary_data(UnityLinkData SOURCES ${UL_FONT_FILES})
     target_link_libraries(UnityLink PRIVATE UnityLinkData)
     target_compile_definitions(UnityLink PUBLIC UNITYLINK_HAS_FONTS=1)
-    message(STATUS "UnityLink: fuentes Barlow embebidas")
+    message(STATUS "UnityLink: fuentes Barlow + Allura embebidas")
 else()
     target_compile_definitions(UnityLink PUBLIC UNITYLINK_HAS_FONTS=0)
-    message(WARNING "UnityLink: no se encontraron las fuentes Barlow, se usará la fuente del sistema")
+    message(WARNING "UnityLink: no se encontraron todas las fuentes (Barlow/Allura), se usará la fuente del sistema")
 endif()
 
 if(MSVC)
