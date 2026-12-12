@@ -188,7 +188,7 @@ function renderTracks() {
       <span class="n muted center" style="font-weight:600">${i + 1}</span>
       <div class="grow">
         <input class="title" value="${esc(tr.title)}" data-act="title" maxlength="160">
-        <div class="muted" style="font-size:12.5px;padding:0 10px">${esc(tr.format)} · ${fmt(tr.duration)} · ${mb(tr.size)} · <span class="ok">✓ ${t('verified')}</span></div>
+        <div class="muted" style="font-size:12.5px;padding:0 10px">${esc(tr.format)}${tr.sampleRate ? ' · ' + (tr.sampleRate / 1000).toFixed(tr.sampleRate % 1000 ? 1 : 0) + ' kHz' : ''} · ${fmt(tr.duration)} · ${mb(tr.size)} · <span class="ok">✓ ${t('verified')}</span>${typeof tr.lufs === 'number' ? ` · <span class="spec">${tr.lufs.toFixed(1)} LUFS</span>` : ''}${typeof tr.rms === 'number' ? ` · <span class="spec">${tr.rms.toFixed(1)} dB RMS</span>` : ''}</div>
       </div>
       <div class="tools">
         <button class="btn small${eff ? '' : ' ghost'}" data-act="lock" type="button" ${p.locked ? 'disabled title="' + t('lock_all_on').replace(/<[^>]+>/g, '') + '"' : ''}
@@ -315,6 +315,45 @@ function probeDuration(file) {
   });
 }
 
+// Sample rate, LUFS integrado (aprox., filtro K de BS.1770 sin puertas de silencio) y RMS
+// (la misma medición que usa el medidor de los plugins / bx_meter: sqrt del promedio al cuadrado)
+async function analyzeAudio(file) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const ctx = new AC();
+    const audioBuf = await ctx.decodeAudioData(await file.arrayBuffer());
+    const sampleRate = audioBuf.sampleRate;
+    let sumSq = 0, n = 0;
+    for (let c = 0; c < audioBuf.numberOfChannels; c++) {
+      const d = audioBuf.getChannelData(c);
+      for (let i = 0; i < d.length; i++) sumSq += d[i] * d[i];
+      n += d.length;
+    }
+    const rms = sumSq > 0 ? 20 * Math.log10(Math.sqrt(sumSq / n)) : -100;
+    const off = new OAC(audioBuf.numberOfChannels, audioBuf.length, sampleRate);
+    const src = off.createBufferSource();
+    src.buffer = audioBuf;
+    const hs = off.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 1500; hs.gain.value = 4;
+    const hp = off.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 38; hp.Q.value = 0.5;
+    src.connect(hs); hs.connect(hp); hp.connect(off.destination);
+    src.start(0);
+    const filtered = await off.startRendering();
+    let wSumSq = 0, wn = 0;
+    for (let c = 0; c < filtered.numberOfChannels; c++) {
+      const d = filtered.getChannelData(c);
+      for (let i = 0; i < d.length; i++) wSumSq += d[i] * d[i];
+      wn += d.length;
+    }
+    const meanSq = wSumSq / wn;
+    const lufs = meanSq > 0 ? -0.691 + 10 * Math.log10(meanSq) : -100;
+    try { ctx.close(); } catch (_) {}
+    return { sampleRate, rms, lufs };
+  } catch (_) {
+    return { sampleRate: 0, rms: null, lufs: null };
+  }
+}
+
 const hexOf = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 
 async function upload(file, projectId) {
@@ -334,8 +373,10 @@ async function upload(file, projectId) {
       bar.style.width = `${((n + 1) / parts) * 10}%`;
     }
     const duration = await probeDuration(file);
+    const analysis = await analyzeAudio(file);
     const start = await api(`/api/admin/projects/${projectId}/uploads`, { method: 'POST',
-      body: { filename: file.name, size: file.size, partHashes: hashes, duration, title: file.name.replace(/\.[^.]+$/, '') } });
+      body: { filename: file.name, size: file.size, partHashes: hashes, duration, title: file.name.replace(/\.[^.]+$/, ''),
+        sampleRate: analysis.sampleRate, lufs: analysis.lufs, rms: analysis.rms } });
     for (let n = 1; n <= parts; n++) {
       const blob = file.slice((n - 1) * PART, Math.min(file.size, n * PART));
       let ok = false;
