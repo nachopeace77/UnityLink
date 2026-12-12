@@ -209,12 +209,13 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 @media (min-width: 700px) and (max-width: 1024px) { main { max-width: 860px; } .controls .ctrl { min-width: 240px; } }
 
 @media (max-width: 560px) {
-  .top { padding: 16px 14px; gap: 8px; }
+  .top { padding: 16px 14px; gap: 8px; flex-wrap: wrap; row-gap: 10px; }
   .brand { gap: 8px; }
   .word { font-size: 16px; letter-spacing: .14em; } .wave { width: 34px; height: 20px; }
   .pill { padding: 6px 10px; font-size: 10.5px; gap: 6px; letter-spacing: .1em; }
   .langBtn span { padding: 5px 7px; font-size: 11px; }
-  .topRight { gap: 6px; }
+  .topRight { gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: 1 0 100%; }
+  .btn.small { padding: 8px 10px; font-size: 11px; }
   .pos { font-size: 28px; }
   .stageFoot { flex-direction: column-reverse; align-items: flex-start; gap: 2px; padding: 12px 16px; }
   .stats { font-size: 11px; }

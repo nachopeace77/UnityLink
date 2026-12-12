@@ -63,7 +63,9 @@ const I18N = {
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
-const S = { projects: [], p: null, open: {}, uploading: 0 };
+const S = { projects: [], p: null, open: {}, uploading: 0, playing: null };
+const audio = new Audio();
+audio.preload = 'metadata';
 const ICON = {
   disc: '<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="#2ef2c9" stroke-width="8" stroke-linecap="round"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>',
@@ -75,6 +77,7 @@ const ICON = {
   lock: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z"/></svg>',
   unlock: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5h2a3 3 0 0 1 6 0v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5z"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>',
 };
 
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); $(id).classList.remove('hidden'); window.scrollTo(0, 0); }
@@ -118,10 +121,13 @@ $('#loginForm').addEventListener('submit', async (e) => {
 $('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); location.hash = ''; show('#login'); $('#logout').classList.add('hidden'); $('#downloadsBtn').classList.add('hidden'); });
 
 // ------------------------------------------------------------ navegación
+function stopPlayer() { audio.pause(); S.playing = null; $('#playerBar')?.classList.add('hidden'); }
+
 function route() {
   const h = location.hash;
   const m = /^#\/p\/([A-Za-z0-9]+)/.exec(h);
   if (m) return openProject(m[1]);
+  stopPlayer();
   if (h === '#/new') { $('#createForm').reset(); show('#create'); $('#createForm').elements.title.focus(); return; }
   if (h === '#/downloads') { show('#downloads'); return; }
   loadList();
@@ -166,7 +172,7 @@ $('#createForm').addEventListener('submit', async (e) => {
 
 // ------------------------------------------------------------ proyecto
 async function openProject(id) {
-  if (!S.p || S.p.id !== id) S.open = {};
+  if (!S.p || S.p.id !== id) { S.open = {}; stopPlayer(); }
   S.p = await api(`/api/admin/projects/${id}`);
   renderProject();
   show('#project');
@@ -217,7 +223,7 @@ function renderTracks() {
         <button class="btn small${eff ? '' : ' ghost'}" data-act="lock" type="button" ${p.locked ? 'disabled title="' + t('lock_all_on').replace(/<[^>]+>/g, '') + '"' : ''}
           style="${eff ? 'color:var(--amber);border-color:var(--amber)' : 'color:var(--mint)'}">${eff ? ICON.lock.replace('<svg', '<svg width="14" height="14"') : ICON.unlock.replace('<svg', '<svg width="14" height="14"')} ${p.locked ? t('by_project') : tr.locked ? t('lockd') : t('free')}</button>
         <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>${counts[tr.id] ? `<span class="chip" style="margin:0">${counts[tr.id]}</span>` : ''}
-        <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}" target="_blank" rel="noopener" title="${t('listen')}">${ICON.play}</a>
+        <button class="iconBtn" data-act="play" type="button" title="${t('listen')}">${S.playing === tr.id ? ICON.pause : ICON.play}</button>
         <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
         <button class="iconBtn" data-act="up" type="button" title="${t('up')}" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button>
         <button class="iconBtn" data-act="down" type="button" title="${t('down')}" ${i === p.tracks.length - 1 ? 'disabled' : ''}>${ICON.down}</button>
@@ -264,6 +270,56 @@ $('#coverFile').addEventListener('change', async (e) => {
   toast(t('saved'));
 });
 
+// ------------------------------------------------------------ reproductor (estilo Samply: barra arrastrable)
+function playTrack(id) {
+  const tr = S.p.tracks.find((x) => x.id === id);
+  if (!tr) return;
+  if (S.playing === id) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); return; }
+  S.playing = id;
+  audio.src = `/media/admin/${S.p.id}/${id}`;
+  $('#nowTitle').textContent = tr.title;
+  $('#playerBar').classList.remove('hidden');
+  audio.play().catch(() => {});
+  renderTracks();
+}
+function setPlayIcon() { $('#playIco').innerHTML = audio.paused ? '<path d="M8 5v14l11-7z" fill="currentColor"/>' : '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>'; renderTracks(); }
+audio.addEventListener('play', setPlayIcon);
+audio.addEventListener('pause', setPlayIcon);
+audio.addEventListener('ended', () => {
+  const ids = S.p.tracks.map((x) => x.id);
+  const i = ids.indexOf(S.playing);
+  if (i > -1 && i < ids.length - 1) playTrack(ids[i + 1]); else setPlayIcon();
+});
+audio.addEventListener('timeupdate', () => {
+  const d = audio.duration || 0;
+  $('#cur').textContent = fmt(audio.currentTime);
+  $('#dur').textContent = fmt(d);
+  $('#fill').style.width = d ? `${(audio.currentTime / d) * 100}%` : '0';
+});
+$('#playBtn').addEventListener('click', () => { if (S.playing) audio.paused ? audio.play().catch(() => {}) : audio.pause(); });
+$('#prev').addEventListener('click', () => {
+  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+  const ids = S.p.tracks.map((x) => x.id);
+  const i = ids.indexOf(S.playing);
+  if (i > 0) playTrack(ids[i - 1]);
+});
+$('#next').addEventListener('click', () => {
+  const ids = S.p.tracks.map((x) => x.id);
+  const i = ids.indexOf(S.playing);
+  if (i > -1 && i < ids.length - 1) playTrack(ids[i + 1]);
+});
+{
+  const seek = $('#seek');
+  const go = (e) => {
+    const r = seek.getBoundingClientRect();
+    const d = audio.duration;
+    if (!d) return;
+    audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d;
+  };
+  seek.addEventListener('pointerdown', (e) => { if (!S.playing) return; seek.setPointerCapture(e.pointerId); go(e); seek.onpointermove = go; });
+  seek.addEventListener('pointerup', () => { seek.onpointermove = null; });
+}
+
 $('#tList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || b.tagName === 'INPUT') return;
@@ -272,6 +328,7 @@ $('#tList').addEventListener('click', async (e) => {
   const ids = S.p.tracks.map((x) => x.id);
   const i = ids.indexOf(id);
   const act = b.dataset.act;
+  if (act === 'play') return playTrack(id);
   if (act === 'lock') return patch({ tracks: { [id]: { locked: !S.p.tracks[i].locked } } });
   if (act === 'up' && i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; return patch({ order: ids }, true); }
   if (act === 'down' && i < ids.length - 1) { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; return patch({ order: ids }, true); }
