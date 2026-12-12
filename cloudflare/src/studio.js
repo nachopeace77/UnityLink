@@ -134,6 +134,7 @@ export class Studio extends DurableObject {
       title: p.title, artist: p.artist, cover: !!p.cover, coverV: p.coverV || 0, locked: p.locked,
       tracks: p.tracks.map((t, i) => ({
         id: t.id, n: i + 1, title: t.title, duration: t.duration || 0, size: t.size, format: t.format,
+        sampleRate: t.sampleRate || 0, lufs: typeof t.lufs === 'number' ? t.lufs : null, rms: typeof t.rms === 'number' ? t.rms : null,
         locked: p.locked || t.locked,
       })),
     };
@@ -228,9 +229,13 @@ export class Studio extends DurableObject {
       httpMetadata: { contentType: AUDIO_TYPES[ext] },
       customMetadata: { filename, project: projectId },
     });
+    const sampleRate = Number(input.sampleRate) || 0;
+    const lufs = Number.isFinite(input.lufs) ? Math.round(input.lufs * 10) / 10 : null;
+    const rms = Number.isFinite(input.rms) ? Math.round(input.rms * 10) / 10 : null;
     const up = {
       projectId, trackId, key, uploadId: mpu.uploadId, filename, ext, size, parts, partHashes: input.partHashes,
-      done: {}, title: clean(input.title, 160) || filename.replace(/\.[^.]+$/, ''), duration: Number(input.duration) || 0, startedAt: Date.now(),
+      done: {}, title: clean(input.title, 160) || filename.replace(/\.[^.]+$/, ''), duration: Number(input.duration) || 0,
+      sampleRate, lufs, rms, startedAt: Date.now(),
     };
     await this.s.put('up:' + trackId, up);
     return { trackId, partSize: PART_SIZE, parts };
@@ -298,7 +303,8 @@ export class Studio extends DurableObject {
     if (!p) { await this.env.MEDIA.delete(up.key); await this.s.delete('up:' + trackId); return { error: 'not_found' }; }
     const track = {
       id: up.trackId, title: up.title, filename: up.filename, format: up.ext.toUpperCase(), key: up.key, size: up.size,
-      duration: up.duration, fingerprint, verified: true, locked: false, uploadedAt: Date.now(),
+      duration: up.duration, sampleRate: up.sampleRate || 0, lufs: up.lufs, rms: up.rms,
+      fingerprint, verified: true, locked: false, uploadedAt: Date.now(),
     };
     p.tracks.push(track);
     p.updatedAt = Date.now();
