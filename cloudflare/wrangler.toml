@@ -1,0 +1,36 @@
+name = "unitylink"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+# Páginas web (reproductor en vivo, proyecto del cliente y panel del estudio)
+[assets]
+directory = "../server/public"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+not_found_handling = "none"
+
+# Canciones y portadas
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "unitylink-media"
+
+# Salas en vivo y datos de proyectos
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "STUDIO"
+class_name = "Studio"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Studio"]
+
+[observability]
+enabled = true
+
+# La contraseña del panel se guarda como secreto (no va en este archivo):
+#   Cloudflare → Workers → unitylink → Settings → Variables and Secrets → ADMIN_PASSWORD
