@@ -23,6 +23,11 @@ WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName=UnityLink
+SetupIconFile=assets\unitylink.ico
+WizardImageFile=assets\plugin_wizard.bmp
+WizardSmallImageFile=assets\wizard_small.bmp
+WizardImageStretch=no
+WizardImageAlphaFormat=none
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
