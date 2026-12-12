@@ -55,6 +55,22 @@ main.wide { max-width: 1080px; }
 .seek .fill { position: absolute; left: 0; top: 11px; height: 4px; border-radius: 4px; background: var(--grad); width: 0; }
 .seek .pin { position: absolute; top: 4px; width: 4px; height: 18px; margin-left: -2px; border-radius: 2px; background: var(--amber); opacity: .85; }
 
+/* Versiones y aprobación */
+.verGroup { padding: 16px 18px; }
+.verGroup + .verGroup { border-top: 1px solid var(--edge); }
+.verGroup .eyebrow span { color: var(--dim); font-weight: 500; text-transform: none; letter-spacing: 0; margin-left: 4px; }
+.verRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.verRow + .verRow { border-top: 1px solid var(--edge); }
+.verLeft { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.verBadge { font-weight: 700; font-size: 13px; color: var(--dim); width: 24px; flex: none; }
+.verMeta { font-size: 13.5px; color: var(--dim); }
+.verMeta b { color: var(--text); font-weight: 500; }
+.approveBtn { font: inherit; font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; padding: 9px 16px;
+  border-radius: 99px; border: 1px solid var(--edge); background: transparent; color: var(--text); cursor: pointer; white-space: nowrap; flex: none; }
+.approveBtn.approved { background: rgba(46,242,201,.14); border-color: rgba(46,242,201,.5); color: var(--mint); }
+.approveBtn.primaryApprove { background: var(--grad); color: #04110e; border: 0; }
+.approveBtn:disabled { opacity: .6; cursor: default; }
+
 /* Comentarios */
 .cmts { margin-top: 14px; padding: 20px; }
 .cmtList { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; max-height: 340px; overflow-y: auto; }
