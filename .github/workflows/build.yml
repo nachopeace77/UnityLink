@@ -71,6 +71,30 @@ jobs:
           mkdir -p dist
           build/UnityLinkSnapshot_artefacts/Release/UnityLinkSnapshot dist/UnityLink-interfaz.png || true
 
+      - name: Configurar Python
+        if: runner.os != 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Instalar Pillow
+        if: runner.os != 'Linux'
+        shell: bash
+        run: python -m pip install --quiet pillow
+
+      - name: Generar arte de marca (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python installer/assets/brand.py --out installer/assets
+
+      - name: Generar arte de marca (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          python installer/assets/brand.py --out dist/brand
+          mkdir -p installer/mac/resources
+          cp dist/brand/mac_bg_logo.png installer/mac/resources/logo.png
+
       - name: Empaquetar macOS
         if: runner.os == 'macOS'
         run: |
@@ -82,7 +106,9 @@ jobs:
           for b in dist/pkgroot/Library/Audio/Plug-Ins/VST3/UnityLink.vst3 dist/pkgroot/Library/Audio/Plug-Ins/Components/UnityLink.component dist/pkgroot/Applications/UnityLink.app; do
             codesign --force --deep --sign - "$b"
           done
-          pkgbuild --root dist/pkgroot --identifier com.peaceaudiolabs.unitylink --version 1.1.0 --install-location / dist/UnityLink-macOS-Installer.pkg
+          mkdir -p dist/component
+          pkgbuild --root dist/pkgroot --identifier com.peaceaudiolabs.unitylink --version 1.1.0 --install-location / dist/component/UnityLink-component.pkg
+          productbuild --distribution installer/mac/Distribution.xml --package-path dist/component --resources installer/mac/resources dist/UnityLink-macOS-Installer.pkg || cp dist/component/UnityLink-component.pkg dist/UnityLink-macOS-Installer.pkg
           (cd dist/pkgroot/Library/Audio/Plug-Ins && ditto -c -k --keepParent VST3/UnityLink.vst3 ../../../../UnityLink-macOS-VST3.zip && ditto -c -k --keepParent Components/UnityLink.component ../../../../UnityLink-macOS-AU.zip)
           rm -rf dist/pkgroot
           lipo -info "$A/VST3/UnityLink.vst3/Contents/MacOS/UnityLink"
