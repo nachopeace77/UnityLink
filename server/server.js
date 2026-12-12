@@ -315,9 +315,12 @@ function onTalkAudio(ws, buf) {
 
 function onAudio(ws, buf) {
   const room = ws.room;
-  if (!room || room.host !== ws || buf.length < 20 || buf[0] !== 0x55 || buf[1] !== 0x4c) return;
-  room.playing = (buf[5] & 1) === 1;
-  const posMs = buf.readInt32LE(12);
+  if (!room || room.host !== ws || buf.length < 20 || buf[0] !== 0x55) return;
+  // 'UL' = un paquete · 'UM' = varios paquetes agrupados (u16 largo + paquete)
+  const p = buf[1] === 0x4c ? 0 : (buf[1] === 0x4d && buf.length >= 26 ? 6 : -1);
+  if (p < 0) return;
+  room.playing = (buf[p + 5] & 1) === 1;
+  const posMs = buf.readInt32LE(p + 12);
   room.lastPos = posMs >= 0 ? posMs / 1000 : -1;
   room.packets++;
   for (const l of room.listeners) {
