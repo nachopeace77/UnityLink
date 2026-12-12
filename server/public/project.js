@@ -12,10 +12,10 @@ const I18N = {
     notes_title: 'COMENTARIOS PARA EL ESTUDIO', notes_on: 'Sobre', notes_sub: 'cada comentario queda marcado en el minuto exacto.',
     chat_ph: 'Ej. sube un poco la voz en el coro', name_ph: 'Tu nombre', send: 'Enviar', studio: 'Estudio',
     empty: 'Aún no hay comentarios en esta canción. Escribe lo que quieras cambiar: queda marcado en el minuto exacto.',
-    lock_title: 'Descarga deshabilitada', lock_text: 'La descarga de este material está deshabilitada hasta completar el pago del proyecto. Puedes seguir escuchándolo aquí.',
-    ok: 'Entendido', download: 'Descargar', locked: 'Descarga bloqueada', need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
+    lock_title: 'Descarga deshabilitada', lock_text: 'La descarga se activará de forma automática al completarse el pago correspondiente.',
+    ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
     err: 'No se pudo enviar. Revisa tu conexión.', play_err: 'Este navegador no puede reproducir este formato.',
-    versions: 'versiones', approve: 'APROBAR', approved: '✓ APROBADA', approve_sent: 'Preferencia guardada',
+    versions: 'versiones', approve: 'APROBAR', approved: '✓ APROBADA', approve_sent: 'Preferencia guardada', single_version: 'MASTER',
   },
   en: {
     nf_a: 'This link', nf_b: 'is not available.', nf_lead: 'The studio may have changed or removed the project. Ask your engineer for a new link.',
@@ -23,10 +23,10 @@ const I18N = {
     notes_title: 'NOTES FOR THE STUDIO', notes_on: 'On', notes_sub: 'every comment is stamped with the exact time.',
     chat_ph: 'e.g. bring the vocal up a little in the chorus', name_ph: 'Your name', send: 'Send', studio: 'Studio',
     empty: 'No comments on this song yet. Write what you would like changed: it is stamped with the exact time.',
-    lock_title: 'Download disabled', lock_text: 'Downloading this material is disabled until the project is paid in full. You can keep listening here.',
-    ok: 'Got it', download: 'Download', locked: 'Download locked', need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
+    lock_title: 'Download disabled', lock_text: 'The download will activate automatically once payment is completed.',
+    ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
     err: 'Could not send. Check your connection.', play_err: 'This browser cannot play this format.',
-    versions: 'versions', approve: 'APPROVE', approved: '✓ APPROVED', approve_sent: 'Preference saved',
+    versions: 'versions', approve: 'APPROVE', approved: '✓ APPROVED', approve_sent: 'Preference saved', single_version: 'MASTER',
   },
 };
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
@@ -80,31 +80,54 @@ function versionGroups() {
   return [...by.values()];
 }
 
+// Barras decorativas de forma de onda (solo visual; no leen el audio real).
+// Se generan una sola vez por pista para que no "bailen" distinto en cada render.
+const waveSeed = new Map();
+function waveBars(id, n) {
+  if (!waveSeed.has(id)) waveSeed.set(id, Array.from({ length: n }, () => 5 + Math.round(Math.random() * 13)));
+  return waveSeed.get(id).map((h) => `<span style="height:${h}px"></span>`).join('');
+}
+
 function renderVersions() {
   const box = $('#versions');
   if (!box) return;
   const groups = versionGroups();
   if (!groups.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
-  box.innerHTML = groups.map((g) => `
-    <div class="verGroup">
-      <div class="eyebrow">${esc(g[0].title)}${g.length > 1 ? ` <span>${g.length} ${t('versions')}</span>` : ''}</div>
-      ${g.map((v, i) => `
-        <div class="verRow">
-          <div class="verLeft">${g.length > 1 ? `<span class="verBadge">v${g.length - i}</span>` : ''}
-            <span class="verMeta"><b>${esc(v.title)}</b> · ${esc(v.format || '')}${fmtHz(v.sampleRate) ? ' · ' + fmtHz(v.sampleRate) : ''}</span></div>
-          <button class="approveBtn${v.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${v.id}">
-            ${v.approved ? t('approved') : t('approve')}</button>
-        </div>`).join('')}
-    </div>`).join('');
+  box.innerHTML = groups.map((g) => {
+    const approvedOne = g.find((v) => v.approved);
+    const sub = g.length > 1
+      ? `${g.length} ${t('versions')}${approvedOne ? ` · v${g.length - g.indexOf(approvedOne)} ${t('approved').replace('✓ ', '')}` : ''}`
+      : '';
+    return `
+    <div class="card verCard">
+      <div class="verHead">
+        <div class="verIcon"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="var(--mint)" stroke-width="1.6" d="M9 17V7l11-2v10M9 17a3 3 0 1 1-2-2.83M20 15a3 3 0 1 1-2-2.83"/></svg></div>
+        <div class="grow"><div class="verTitle ell">${esc(g[0].title)}</div>${sub ? `<div class="verSub">${sub}</div>` : ''}</div>
+      </div>
+      <div class="verTimeline">
+        ${g.map((v, i) => `
+          <div class="verItem${v.approved ? ' on' : ''}">
+            <div class="verLeft">
+              <span class="verLabel">${g.length > 1 ? `v${g.length - i}` : t('single_version')}</span>
+              <span class="verMeta">${esc(v.format || '')}${fmtHz(v.sampleRate) ? ' · ' + fmtHz(v.sampleRate) : ''}</span>
+            </div>
+            <button class="approveBtn${v.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${v.id}">
+              ${v.approved ? t('approved') : t('approve')}</button>
+          </div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
 }
 
 function renderTracks() {
   const ol = $('#tracks');
   ol.innerHTML = S.album.tracks.map((tr, i) => `
     <li class="trk${i === S.idx ? ' on' : ''}" data-i="${i}">
-      <span class="n">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="16" height="16">' + ICON.pause + '</svg>' : tr.n}</span>
-      <div class="grow"><div class="tt ell">${esc(tr.title)}</div><div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)].filter(Boolean).join(' · ')}</div></div>
+      <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
+      <span class="trkWave" aria-hidden="true">${waveBars(tr.id, 9)}</span>
+      <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
+        <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)].filter(Boolean).map((x) => `<span class="pill">${x}</span>`).join('')}</div></div>
       <span class="dur">${dur(tr) ? fmt(dur(tr)) : ''}</span>
       <span class="infoWrap">
         <button class="iconBtn info" data-info="${i}" type="button" aria-label="LUFS y RMS" title="LUFS y RMS">⋯</button>
@@ -170,6 +193,7 @@ $('#versions')?.addEventListener('click', async (e) => {
   } finally { b.disabled = false; }
 });
 $('#lockOk').addEventListener('click', () => $('#lockModal').classList.add('hidden'));
+$('#lockBack')?.addEventListener('click', () => $('#lockModal').classList.add('hidden'));
 $('#lockModal').addEventListener('click', (e) => { if (e.target.id === 'lockModal') $('#lockModal').classList.add('hidden'); });
 
 $('#playAll').addEventListener('click', () => select(S.idx < 0 ? 0 : S.idx, true));
