@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="1">
+    <title>UnityLink</title>
+    <organization>com.peaceaudiolabs</organization>
+    <domains enable_localSystem="true"/>
+    <options customize="never" require-scripts="false" rootVolumeOnly="true"/>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <background file="logo.png" alignment="bottomleft" scaling="none" mime-type="image/png"/>
+    <background-darkAqua file="logo.png" alignment="bottomleft" scaling="none" mime-type="image/png"/>
+    <choices-outline>
+        <line choice="default">
+            <line choice="com.peaceaudiolabs.unitylink"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="com.peaceaudiolabs.unitylink" visible="false">
+        <pkg-ref id="com.peaceaudiolabs.unitylink"/>
+    </choice>
+    <pkg-ref id="com.peaceaudiolabs.unitylink" onConclusion="none">UnityLink-component.pkg</pkg-ref>
+</installer-gui-script>
