@@ -5,11 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07090f">
 <meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="UL Studio">
+<meta name="mobile-web-app-capable" content="yes">
 <title>UnityLink Studio · Peace Audio Labs</title>
+<link rel="manifest" href="/manifest-admin.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Allura&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/projects.css">
 </head>
@@ -23,6 +29,14 @@
     <span class="word"><b>UNITY</b><i>LINK</i></span>
   </a>
   <div class="topRight">
+    <span class="signature" aria-hidden="true">
+      <span class="sigText">
+        <span class="sigLabel">DESIGNED BY</span>
+        <span class="sigMark">Nacho Peace</span>
+        <svg class="sigSwoosh" viewBox="0 0 150 8" preserveAspectRatio="none"><path d="M3 6 C48 1, 104 1, 147 4" fill="none" stroke="url(#sigGrad2)" stroke-width="1.6" stroke-linecap="round"/><defs><linearGradient id="sigGrad2" x1="0" x2="1"><stop offset="0" stop-color="#3fa9ff"/><stop offset="1" stop-color="#2ef2c9"/></linearGradient></defs></svg>
+      </span>
+    </span>
+    <button id="downloadsBtn" class="btn ghost small hidden" type="button" data-i18n="dl_nav">Descargas</button>
     <button id="logout" class="btn ghost small hidden" type="button" data-i18n="logout">Salir</button>
     <button id="langBtn" class="langBtn" type="button" aria-label="Language / Idioma"><span data-l="es">ES</span><span data-l="en">EN</span></button>
   </div>
@@ -46,6 +60,7 @@
   <!-- Lista de proyectos -->
   <section id="list" class="screen hidden">
     <div class="adminTop">
+      <div class="heroGlow" aria-hidden="true"></div>
       <div><div class="eyebrow" data-i18n="studio_eyebrow">UNITYLINK STUDIO</div><h1 data-i18n="projects">Proyectos</h1></div>
       <div class="muted" id="usage"></div>
     </div>
@@ -67,7 +82,7 @@
 
   <!-- Editar proyecto -->
   <section id="project" class="screen hidden">
-    <div class="adminTop"><div><a href="#" class="eyebrow back" data-i18n="back">← PROYECTOS</a><h1 id="pTitle"></h1></div></div>
+    <div class="adminTop"><div class="heroGlow" aria-hidden="true"></div><div><a href="#" class="eyebrow back" data-i18n="back">← PROYECTOS</a><h1 id="pTitle"></h1></div></div>
 
     <div class="edit">
       <label class="coverPick" title="Portada">
@@ -100,14 +115,55 @@
       <div class="upl" id="uploads"></div>
     </div>
 
+    <div class="bar card hidden" id="playerBar">
+      <div class="ctl">
+        <button class="iconBtn" id="prev" type="button" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+        <button class="play" id="playBtn" type="button" aria-label="Play"><svg id="playIco" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>
+        <button class="iconBtn" id="next" type="button" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+      </div>
+      <div class="seekWrap">
+        <div class="seekTop"><span class="now ell" id="nowTitle">—</span><span class="times"><span id="cur">00:00</span> / <span id="dur">00:00</span></span></div>
+        <div class="seek" id="seek"><canvas id="wave"></canvas><div id="pins"></div></div>
+      </div>
+    </div>
+
     <div class="row" style="justify-content:flex-end;margin:18px 0">
       <button class="btn danger small" id="delProject" type="button" data-i18n="delete_project">Borrar proyecto</button>
     </div>
   </section>
+
+  <!-- Descargas (solo tú, con tu misma contraseña del panel) -->
+  <section id="downloads" class="screen hidden">
+    <div class="adminTop">
+      <div class="heroGlow" aria-hidden="true"></div>
+      <div><div class="eyebrow" data-i18n="dl_eyebrow">SOLO PARA TI</div><h1 data-i18n="dl_title">Descargas</h1></div>
+    </div>
+    <p class="lead" data-i18n="dl_lead">Estos links son permanentes: siempre apuntan a la última versión compilada, aunque la actualices más adelante.</p>
+
+    <div class="dlGrid">
+      <div class="card dlCard">
+        <div class="eyebrow">UNITYLINK</div>
+        <h2 data-i18n="dl_plugin">Plugin (VST3 · AU · Standalone)</h2>
+        <div class="dlBtns">
+          <a class="btn primary" href="https://github.com/nachopeace77/UnityLink/releases/latest/download/UnityLink-Windows-Setup.exe" target="_blank" rel="noopener">Windows</a>
+          <a class="btn primary" href="https://github.com/nachopeace77/UnityLink/releases/latest/download/UnityLink-macOS-Installer.pkg" target="_blank" rel="noopener">macOS</a>
+        </div>
+      </div>
+      <div class="card dlCard">
+        <div class="eyebrow">UNITYLINK STUDIO</div>
+        <h2 data-i18n="dl_desktop">Panel de escritorio</h2>
+        <div class="dlBtns">
+          <a class="btn primary" href="https://github.com/nachopeace77/UnityLink/releases/latest/download/UnityLink-Studio-Windows-Setup.exe" target="_blank" rel="noopener">Windows</a>
+          <a class="btn primary" href="https://github.com/nachopeace77/UnityLink/releases/latest/download/UnityLink-Studio-macOS.dmg" target="_blank" rel="noopener">macOS</a>
+        </div>
+      </div>
+    </div>
+    <p class="hint" data-i18n="dl_hint">Si el repositorio de GitHub es privado, te pedirá iniciar sesión con tu cuenta antes de dejarte descargar.</p>
+  </section>
 </main>
 
 <div id="toast" class="toast"></div>
-<footer class="foot"><span>UnityLink Studio</span><span class="sep">·</span><span>Peace Audio Labs</span><span class="sep">·</span><span>Designed by <a href="https://www.nachopeace.com" target="_blank" rel="noopener">Nacho Peace</a></span></footer>
+<footer class="foot"><span>UnityLink Studio</span><span class="sep">·</span><span>Peace Audio Labs</span><span class="sep">·</span><a href="https://www.nachopeace.com" target="_blank" rel="noopener">www.nachopeace.com</a></footer>
 <script src="/admin.js" type="module"></script>
 </body>
 </html>

@@ -28,7 +28,11 @@ const I18N = {
     hashing: 'Preparando verificación…', uploading: 'Subiendo', checking: 'Verificando…', done: 'Subido y verificado', failed: 'Error',
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
     up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', leave: 'Hay subidas en curso. ¿Salir igual?',
-    cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.',
+    cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
+    dl_nav: 'Descargas', dl_eyebrow: 'SOLO PARA TI', dl_title: 'Descargas',
+    dl_lead: 'Estos links son permanentes: siempre apuntan a la última versión compilada, aunque la actualices más adelante.',
+    dl_plugin: 'Plugin (VST3 · AU · Standalone)', dl_desktop: 'Panel de escritorio',
+    dl_hint: 'Si el repositorio de GitHub es privado, te pedirá iniciar sesión con tu cuenta antes de dejarte descargar.',
   },
   en: {
     logout: 'Log out', login_a: 'Studio', login_b: 'panel.', password: 'Password', enter: 'Enter',
@@ -49,13 +53,19 @@ const I18N = {
     hashing: 'Preparing verification…', uploading: 'Uploading', checking: 'Verifying…', done: 'Uploaded and verified', failed: 'Error',
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
     up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', leave: 'Uploads are in progress. Leave anyway?',
-    cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.',
+    cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
+    dl_nav: 'Downloads', dl_eyebrow: 'JUST FOR YOU', dl_title: 'Downloads',
+    dl_lead: 'These links are permanent: they always point to the latest build, even after you update it later on.',
+    dl_plugin: 'Plugin (VST3 · AU · Standalone)', dl_desktop: 'Desktop panel',
+    dl_hint: 'If the GitHub repository is private, it will ask you to sign in before letting you download.',
   },
 };
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
-const S = { projects: [], p: null, open: {}, uploading: 0 };
+const S = { projects: [], p: null, open: {}, uploading: 0, playing: null, comments: {} };
+const audio = new Audio();
+audio.preload = 'metadata';
 const ICON = {
   disc: '<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="#2ef2c9" stroke-width="8" stroke-linecap="round"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>',
@@ -67,6 +77,7 @@ const ICON = {
   lock: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z"/></svg>',
   unlock: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5h2a3 3 0 0 1 6 0v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5z"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>',
 };
 
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); $(id).classList.remove('hidden'); window.scrollTo(0, 0); }
@@ -100,23 +111,29 @@ $('#loginForm').addEventListener('submit', async (e) => {
     await api('/api/login', { method: 'POST', body: { password: $('#pw').value } });
     $('#pw').value = '';
     $('#logout').classList.remove('hidden');
+    $('#downloadsBtn').classList.remove('hidden');
     route();
   } catch (err) {
     $('#loginErr').textContent = err.status === 503 ? t('no_pw') : t('bad_pw');
     $('#loginErr').classList.remove('hidden');
   }
 });
-$('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); location.hash = ''; show('#login'); $('#logout').classList.add('hidden'); });
+$('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); location.hash = ''; show('#login'); $('#logout').classList.add('hidden'); $('#downloadsBtn').classList.add('hidden'); });
 
 // ------------------------------------------------------------ navegación
+function stopPlayer() { audio.pause(); S.playing = null; $('#playerBar')?.classList.add('hidden'); }
+
 function route() {
   const h = location.hash;
   const m = /^#\/p\/([A-Za-z0-9]+)/.exec(h);
   if (m) return openProject(m[1]);
+  stopPlayer();
   if (h === '#/new') { $('#createForm').reset(); show('#create'); $('#createForm').elements.title.focus(); return; }
+  if (h === '#/downloads') { show('#downloads'); return; }
   loadList();
 }
 window.addEventListener('hashchange', route);
+$('#downloadsBtn').addEventListener('click', () => { location.hash = '#/downloads'; });
 for (const b of document.querySelectorAll('.back')) b.addEventListener('click', (e) => { e.preventDefault(); location.hash = '#/'; });
 window.addEventListener('beforeunload', (e) => { if (S.uploading > 0) { e.preventDefault(); e.returnValue = t('leave'); } });
 
@@ -155,7 +172,7 @@ $('#createForm').addEventListener('submit', async (e) => {
 
 // ------------------------------------------------------------ proyecto
 async function openProject(id) {
-  if (!S.p || S.p.id !== id) S.open = {};
+  if (!S.p || S.p.id !== id) { S.open = {}; S.comments = {}; stopPlayer(); }
   S.p = await api(`/api/admin/projects/${id}`);
   renderProject();
   show('#project');
@@ -178,23 +195,35 @@ function renderProject() {
   renderTracks();
 }
 
+function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz` : ''; }
+
 function renderTracks() {
   const p = S.p;
   const counts = p.commentCounts || {};
   $('#tList').innerHTML = p.tracks.map((tr, i) => {
     const eff = p.locked || tr.locked;
+    const pills = [
+      `<span class="pill">${esc(tr.format)}</span>`,
+      fmtHz(tr.sampleRate) ? `<span class="pill">${fmtHz(tr.sampleRate)}</span>` : '',
+      `<span class="pill">${fmt(tr.duration)}</span>`,
+      `<span class="pill">${mb(tr.size)}</span>`,
+      `<span class="pill ok">✓ ${t('verified')}</span>`,
+      typeof tr.lufs === 'number' ? `<span class="pill spec">${tr.lufs.toFixed(1)} LUFS</span>` : '',
+      typeof tr.rms === 'number' ? `<span class="pill spec">${tr.rms.toFixed(1)} dB RMS</span>` : '',
+      tr.approved ? `<span class="pill approvedPill">✓ ${t('approved_by_client')}</span>` : '',
+    ].filter(Boolean).join('');
     return `
     <div class="atrk" data-id="${tr.id}">
       <span class="n muted center" style="font-weight:600">${i + 1}</span>
       <div class="grow">
         <input class="title" value="${esc(tr.title)}" data-act="title" maxlength="160">
-        <div class="muted" style="font-size:12.5px;padding:0 10px">${esc(tr.format)} · ${fmt(tr.duration)} · ${mb(tr.size)} · <span class="ok">✓ ${t('verified')}</span></div>
+        <div class="aMeta">${pills}</div>
       </div>
       <div class="tools">
         <button class="btn small${eff ? '' : ' ghost'}" data-act="lock" type="button" ${p.locked ? 'disabled title="' + t('lock_all_on').replace(/<[^>]+>/g, '') + '"' : ''}
           style="${eff ? 'color:var(--amber);border-color:var(--amber)' : 'color:var(--mint)'}">${eff ? ICON.lock.replace('<svg', '<svg width="14" height="14"') : ICON.unlock.replace('<svg', '<svg width="14" height="14"')} ${p.locked ? t('by_project') : tr.locked ? t('lockd') : t('free')}</button>
         <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>${counts[tr.id] ? `<span class="chip" style="margin:0">${counts[tr.id]}</span>` : ''}
-        <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}" target="_blank" rel="noopener" title="${t('listen')}">${ICON.play}</a>
+        <button class="iconBtn" data-act="play" type="button" title="${t('listen')}">${S.playing === tr.id ? ICON.pause : ICON.play}</button>
         <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
         <button class="iconBtn" data-act="up" type="button" title="${t('up')}" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button>
         <button class="iconBtn" data-act="down" type="button" title="${t('down')}" ${i === p.tracks.length - 1 ? 'disabled' : ''}>${ICON.down}</button>
@@ -241,7 +270,128 @@ $('#coverFile').addEventListener('change', async (e) => {
   toast(t('saved'));
 });
 
+// ------------------------------------------------------------ reproductor (estilo Samply: forma de onda real + marcas de comentarios)
+function renderPins() {
+  const pins = $('#pins');
+  if (!pins) return;
+  const d = audio.duration;
+  const list = S.comments[S.playing] || [];
+  pins.innerHTML = d ? list.filter((c) => c.pos != null).map((c) => `<span class="pin" style="left:${Math.min(100, (c.pos / d) * 100)}%"></span>`).join('') : '';
+}
+audio.addEventListener('loadedmetadata', renderPins);
+
+// Si una canción todavía no tiene forma de onda real guardada (se subió antes de
+// esta función), mostramos un patrón decorativo estable en su lugar, igual que
+// antes, para que la barra nunca se vea vacía.
+const wavePseudo = new Map();
+function peaksFor(tr) {
+  if (Array.isArray(tr.peaks) && tr.peaks.length > 4) return tr.peaks;
+  if (!wavePseudo.has(tr.id)) {
+    let seed = 0; for (const ch of tr.id) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
+    const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    wavePseudo.set(tr.id, Array.from({ length: 120 }, (_, i) => 0.15 + 0.55 * Math.abs(Math.sin(i * 0.4 + seed)) * (0.5 + rnd() * 0.5)));
+  }
+  return wavePseudo.get(tr.id);
+}
+
+function drawWave(canvas, peaks, ratio) {
+  if (!canvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const n = peaks.length;
+  const gap = Math.max(1, w / n * 0.28);
+  const bw = Math.max(1, w / n - gap);
+  const mid = h / 2;
+  const playedX = ratio * w;
+  for (let i = 0; i < n; i++) {
+    const x = (i / n) * w;
+    const bh = Math.max(2, peaks[i] * (h - 6));
+    g.fillStyle = x <= playedX ? '#e8ecf5' : 'rgba(232,236,245,.28)';
+    g.fillRect(x, mid - bh / 2, bw, bh);
+  }
+}
+
+let waveRAF = null;
+function scheduleWaveRedraw() {
+  if (waveRAF) return;
+  waveRAF = requestAnimationFrame(() => {
+    waveRAF = null;
+    const tr = S.p && S.p.tracks.find((x) => x.id === S.playing);
+    if (!tr) return;
+    const d = audio.duration || tr.duration || 0;
+    drawWave($('#wave'), peaksFor(tr), d ? audio.currentTime / d : 0);
+  });
+}
+window.addEventListener('resize', scheduleWaveRedraw);
+
+function playTrack(id) {
+  const tr = S.p.tracks.find((x) => x.id === id);
+  if (!tr) return;
+  if (S.playing === id) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); return; }
+  S.playing = id;
+  audio.src = `/media/admin/${S.p.id}/${id}`;
+  $('#nowTitle').textContent = tr.title;
+  $('#playerBar').classList.remove('hidden');
+  $('#pins').innerHTML = '';
+  audio.play().catch(() => {});
+  renderTracks();
+  scheduleWaveRedraw();
+  if (!S.comments[id]) loadComments(id); else renderPins();
+}
+function setPlayIcon() { $('#playIco').innerHTML = audio.paused ? '<path d="M8 5v14l11-7z" fill="currentColor"/>' : '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>'; renderTracks(); }
+audio.addEventListener('play', setPlayIcon);
+audio.addEventListener('pause', setPlayIcon);
+audio.addEventListener('ended', () => {
+  const ids = S.p.tracks.map((x) => x.id);
+  const i = ids.indexOf(S.playing);
+  if (i > -1 && i < ids.length - 1) playTrack(ids[i + 1]); else setPlayIcon();
+});
+audio.addEventListener('timeupdate', () => {
+  const d = audio.duration || 0;
+  $('#cur').textContent = fmt(audio.currentTime);
+  $('#dur').textContent = fmt(d);
+  scheduleWaveRedraw();
+});
+$('#playBtn').addEventListener('click', () => { if (S.playing) audio.paused ? audio.play().catch(() => {}) : audio.pause(); });
+$('#prev').addEventListener('click', () => {
+  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+  const ids = S.p.tracks.map((x) => x.id);
+  const i = ids.indexOf(S.playing);
+  if (i > 0) playTrack(ids[i - 1]);
+});
+$('#next').addEventListener('click', () => {
+  const ids = S.p.tracks.map((x) => x.id);
+  const i = ids.indexOf(S.playing);
+  if (i > -1 && i < ids.length - 1) playTrack(ids[i + 1]);
+});
+{
+  const seek = $('#seek');
+  const go = (e) => {
+    const r = seek.getBoundingClientRect();
+    const d = audio.duration;
+    if (!d) return;
+    audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d;
+    scheduleWaveRedraw();
+  };
+  seek.addEventListener('pointerdown', (e) => { if (!S.playing) return; seek.setPointerCapture(e.pointerId); go(e); seek.onpointermove = go; });
+  seek.addEventListener('pointerup', () => { seek.onpointermove = null; });
+}
+
 $('#tList').addEventListener('click', async (e) => {
+  const posBtn = e.target.closest('[data-pos]');
+  if (posBtn) {
+    if (posBtn.dataset.pos === '') return;
+    const trackId = posBtn.closest('[data-com]').dataset.com;
+    if (S.playing !== trackId) playTrack(trackId);
+    audio.currentTime = Number(posBtn.dataset.pos);
+    audio.play().catch(() => {});
+    return;
+  }
   const b = e.target.closest('[data-act]');
   if (!b || b.tagName === 'INPUT') return;
   const row = b.closest('.atrk');
@@ -249,10 +399,23 @@ $('#tList').addEventListener('click', async (e) => {
   const ids = S.p.tracks.map((x) => x.id);
   const i = ids.indexOf(id);
   const act = b.dataset.act;
+  if (act === 'play') return playTrack(id);
   if (act === 'lock') return patch({ tracks: { [id]: { locked: !S.p.tracks[i].locked } } });
   if (act === 'up' && i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; return patch({ order: ids }, true); }
   if (act === 'down' && i < ids.length - 1) { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; return patch({ order: ids }, true); }
-  if (act === 'chat') { if (S.open[id]) delete S.open[id]; else S.open[id] = true; return renderTracks(); }
+  if (act === 'chat') {
+    const opening = !S.open[id];
+    if (S.open[id]) delete S.open[id]; else S.open[id] = true;
+    renderTracks();
+    // Si se acaba de abrir, llevamos el cuadro de comentarios a la vista para
+    // que el reproductor fijo de abajo no lo tape (igual que Samply).
+    if (opening) {
+      requestAnimationFrame(() => {
+        document.querySelector(`[data-com="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+    return;
+  }
   if (act === 'del') {
     if (!confirm(t('confirm_track'))) return;
     S.p = { ...(await api(`/api/admin/projects/${S.p.id}/tracks/${id}`, { method: 'DELETE' })), commentCounts: S.p.commentCounts };
@@ -267,11 +430,14 @@ $('#tList').addEventListener('change', (e) => {
 $('#tList').addEventListener('keydown', (e) => { if (e.target.dataset.act === 'title' && e.key === 'Enter') e.target.blur(); });
 
 async function loadComments(trackId) {
+  const list = await api(`/api/admin/projects/${S.p.id}/comments/${trackId}`);
+  S.comments[trackId] = list;
+  if (trackId === S.playing) renderPins();
   const box = document.querySelector(`[data-com="${trackId}"] .cmtList`);
   if (!box) return;
-  const list = await api(`/api/admin/projects/${S.p.id}/comments/${trackId}`);
   box.innerHTML = list.map((c) => `
-    <div class="cm${c.role === 'studio' ? ' studio' : ''}"><span class="t">${c.pos != null ? fmt(c.pos) : '--:--'}</span>
+    <div class="cm${c.role === 'studio' ? ' studio' : ''}">
+      <button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>
       <div><div class="who">${esc(c.from)}</div><div class="txt">${esc(c.text)}</div></div>
       <button class="x" type="button" data-cdel="${c.id}" aria-label="${t('del')}">×</button></div>`).join('');
 }
@@ -280,9 +446,11 @@ $('#tList').addEventListener('submit', async (e) => {
   const box = e.target.closest('[data-com]');
   const text = e.target.elements.text.value.trim();
   if (!text) return;
-  await api(`/api/admin/projects/${S.p.id}/comments/${box.dataset.com}`, { method: 'POST', body: { text } });
+  const trackId = box.dataset.com;
+  const body = trackId === S.playing ? { text, pos: audio.currentTime || 0 } : { text };
+  await api(`/api/admin/projects/${S.p.id}/comments/${trackId}`, { method: 'POST', body });
   e.target.elements.text.value = '';
-  loadComments(box.dataset.com);
+  loadComments(trackId);
 });
 $('#tList').addEventListener('click', async (e) => {
   const x = e.target.closest('[data-cdel]');
@@ -315,6 +483,66 @@ function probeDuration(file) {
   });
 }
 
+const WAVE_PEAKS = 200; // cantidad de barras de la forma de onda (igual en subida, estudio y cliente)
+
+// Forma de onda real: un valor (0–1) por cada uno de WAVE_PEAKS tramos iguales de la
+// canción, tomando el pico (máximo valor absoluto) de todos los canales en ese tramo.
+function computePeaks(audioBuf, n = WAVE_PEAKS) {
+  const len = audioBuf.length;
+  const peaks = new Array(n).fill(0);
+  const step = len / n;
+  for (let c = 0; c < audioBuf.numberOfChannels; c++) {
+    const d = audioBuf.getChannelData(c);
+    for (let i = 0; i < n; i++) {
+      const start = Math.floor(i * step);
+      const end = Math.min(len, Math.floor((i + 1) * step)) || start + 1;
+      let m = 0;
+      for (let j = start; j < end; j++) { const v = Math.abs(d[j]); if (v > m) m = v; }
+      if (m > peaks[i]) peaks[i] = m;
+    }
+  }
+  const max = Math.max(...peaks, 0.0001);
+  return peaks.map((v) => Math.round((v / max) * 1000) / 1000);
+}
+
+async function analyzeAudio(file) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const ctx = new AC();
+    const audioBuf = await ctx.decodeAudioData(await file.arrayBuffer());
+    const sampleRate = audioBuf.sampleRate;
+    const peaks = computePeaks(audioBuf);
+    let sumSq = 0, n = 0;
+    for (let c = 0; c < audioBuf.numberOfChannels; c++) {
+      const d = audioBuf.getChannelData(c);
+      for (let i = 0; i < d.length; i++) sumSq += d[i] * d[i];
+      n += d.length;
+    }
+    const rms = sumSq > 0 ? 20 * Math.log10(Math.sqrt(sumSq / n)) : -100;
+    const off = new OAC(audioBuf.numberOfChannels, audioBuf.length, sampleRate);
+    const src = off.createBufferSource();
+    src.buffer = audioBuf;
+    const hs = off.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 1500; hs.gain.value = 4;
+    const hp = off.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 38; hp.Q.value = 0.5;
+    src.connect(hs); hs.connect(hp); hp.connect(off.destination);
+    src.start(0);
+    const filtered = await off.startRendering();
+    let wSumSq = 0, wn = 0;
+    for (let c = 0; c < filtered.numberOfChannels; c++) {
+      const d = filtered.getChannelData(c);
+      for (let i = 0; i < d.length; i++) wSumSq += d[i] * d[i];
+      wn += d.length;
+    }
+    const meanSq = wSumSq / wn;
+    const lufs = meanSq > 0 ? -0.691 + 10 * Math.log10(meanSq) : -100;
+    try { ctx.close(); } catch (_) {}
+    return { sampleRate, rms, lufs, peaks };
+  } catch (_) {
+    return { sampleRate: 0, rms: null, lufs: null, peaks: null };
+  }
+}
+
 const hexOf = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 
 async function upload(file, projectId) {
@@ -334,8 +562,10 @@ async function upload(file, projectId) {
       bar.style.width = `${((n + 1) / parts) * 10}%`;
     }
     const duration = await probeDuration(file);
+    const analysis = await analyzeAudio(file);
     const start = await api(`/api/admin/projects/${projectId}/uploads`, { method: 'POST',
-      body: { filename: file.name, size: file.size, partHashes: hashes, duration, title: file.name.replace(/\.[^.]+$/, '') } });
+      body: { filename: file.name, size: file.size, partHashes: hashes, duration, title: file.name.replace(/\.[^.]+$/, ''),
+        sampleRate: analysis.sampleRate, lufs: analysis.lufs, rms: analysis.rms, peaks: analysis.peaks } });
     for (let n = 1; n <= parts; n++) {
       const blob = file.slice((n - 1) * PART, Math.min(file.size, n * PART));
       let ok = false;
@@ -366,13 +596,13 @@ async function upload(file, projectId) {
   }
 }
 
-// ------------------------------------------------------------ inicio
 (async function boot() {
   applyLanguage();
   try {
     const me = await (await fetch('/api/me')).json();
     if (!me.admin) { show('#login'); if (!me.configured) { $('#loginErr').textContent = t('no_pw'); $('#loginErr').classList.remove('hidden'); } return; }
     $('#logout').classList.remove('hidden');
+    $('#downloadsBtn').classList.remove('hidden');
     route();
   } catch (_) { show('#login'); }
 })();

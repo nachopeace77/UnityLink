@@ -5,6 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 export const PART_SIZE = 10 * 1024 * 1024;           // 10 MiB por bloque de subida
 const MAX_FILE = 2 * 1024 * 1024 * 1024;             // 2 GB por archivo
 const MAX_COVER = 8 * 1024 * 1024;
+const WAVE_PEAKS = 200;                               // cantidad de barras de la forma de onda
 const AUDIO_TYPES = {
   wav: 'audio/wav', wave: 'audio/wav', aif: 'audio/aiff', aiff: 'audio/aiff', flac: 'audio/flac',
   mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', opus: 'audio/ogg',
@@ -18,6 +19,14 @@ const rnd = (n) => {
 };
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+
+// Valida la forma de onda que manda el navegador al subir (array de WAVE_PEAKS números 0–1).
+function cleanPeaks(input) {
+  if (!Array.isArray(input) || input.length < 2) return null;
+  const out = input.slice(0, WAVE_PEAKS).map((v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0));
+  while (out.length < WAVE_PEAKS) out.push(0);
+  return out;
+}
 
 export function extOf(name) {
   const m = /\.([A-Za-z0-9]{2,5})$/.exec(name || '');
@@ -134,9 +143,26 @@ export class Studio extends DurableObject {
       title: p.title, artist: p.artist, cover: !!p.cover, coverV: p.coverV || 0, locked: p.locked,
       tracks: p.tracks.map((t, i) => ({
         id: t.id, n: i + 1, title: t.title, duration: t.duration || 0, size: t.size, format: t.format,
-        locked: p.locked || t.locked,
+        sampleRate: t.sampleRate || 0, lufs: typeof t.lufs === 'number' ? t.lufs : null, rms: typeof t.rms === 'number' ? t.rms : null,
+        peaks: Array.isArray(t.peaks) ? t.peaks : null,
+        locked: p.locked || t.locked, approved: !!t.approved,
       })),
     };
+  }
+
+  // Versiones: cualquier canción subida con el mismo título queda agrupada como
+  // otra versión de la misma canción (v1, v2…), en el orden en que se subió.
+  // El cliente puede marcar como "aprobada" la versión que prefiera.
+  async approveByToken(token, trackId, approved) {
+    const p = await this.projectByToken(token);
+    if (!p) return null;
+    const t = p.tracks.find((x) => x.id === trackId);
+    if (!t) return null;
+    t.approved = !!approved;
+    t.approvedAt = Date.now();
+    p.updatedAt = Date.now();
+    await this.s.put('proj:' + p.id, p);
+    return this.publicView(p);
   }
 
   async viewByToken(token) {
@@ -206,6 +232,47 @@ export class Studio extends DurableObject {
     return out;
   }
 
+  // ------------------------------------------------------------ actividad reciente (para la app de escritorio)
+  // Junta, de todos los proyectos: comentarios del cliente y versiones que el
+  // cliente marcó como aprobadas, desde una marca de tiempo dada. Pensado para
+  // que la app de escritorio avise con una notificación cuando hay algo nuevo.
+  async recentActivity(sinceTs) {
+    const since = Number(sinceTs) || 0;
+    const projMap = await this.s.list({ prefix: 'proj:' });
+    const projects = [...projMap.values()].filter((p) => p.id); // descarta entradas 'tok:' si las hubiera
+    const byId = new Map(projects.map((p) => [p.id, p]));
+    const events = [];
+
+    for (const p of projects) {
+      for (const t of p.tracks) {
+        if (t.approved && t.approvedAt && t.approvedAt > since) {
+          events.push({ type: 'approved', ts: t.approvedAt, projectId: p.id, projectTitle: p.title, trackId: t.id, trackTitle: t.title });
+        }
+      }
+    }
+
+    const cmtMap = await this.s.list({ prefix: 'cmt:' });
+    for (const [key, list] of cmtMap) {
+      const parts = key.split(':');
+      const projectId = parts[1];
+      const trackId = parts[2];
+      const p = byId.get(projectId);
+      if (!p) continue;
+      const track = p.tracks.find((x) => x.id === trackId);
+      for (const c of list) {
+        if (c.role !== 'studio' && c.ts > since) {
+          events.push({
+            type: 'comment', ts: c.ts, projectId, projectTitle: p.title, trackId,
+            trackTitle: track ? track.title : '', from: c.from, text: c.text,
+          });
+        }
+      }
+    }
+
+    events.sort((a, b) => b.ts - a.ts);
+    return events.slice(0, 30);
+  }
+
   // ------------------------------------------------------------ subida verificada de masters
   // 1) start: el navegador manda tamaño + SHA-256 de cada bloque de 10 MiB
   // 2) part:  cada bloque llega, se calcula su SHA-256 aquí y debe coincidir antes de guardarlo
@@ -228,9 +295,14 @@ export class Studio extends DurableObject {
       httpMetadata: { contentType: AUDIO_TYPES[ext] },
       customMetadata: { filename, project: projectId },
     });
+    const sampleRate = Number(input.sampleRate) || 0;
+    const lufs = Number.isFinite(input.lufs) ? Math.round(input.lufs * 10) / 10 : null;
+    const rms = Number.isFinite(input.rms) ? Math.round(input.rms * 10) / 10 : null;
+    const peaks = cleanPeaks(input.peaks);
     const up = {
       projectId, trackId, key, uploadId: mpu.uploadId, filename, ext, size, parts, partHashes: input.partHashes,
-      done: {}, title: clean(input.title, 160) || filename.replace(/\.[^.]+$/, ''), duration: Number(input.duration) || 0, startedAt: Date.now(),
+      done: {}, title: clean(input.title, 160) || filename.replace(/\.[^.]+$/, ''), duration: Number(input.duration) || 0,
+      sampleRate, lufs, rms, peaks, startedAt: Date.now(),
     };
     await this.s.put('up:' + trackId, up);
     return { trackId, partSize: PART_SIZE, parts };
@@ -298,7 +370,8 @@ export class Studio extends DurableObject {
     if (!p) { await this.env.MEDIA.delete(up.key); await this.s.delete('up:' + trackId); return { error: 'not_found' }; }
     const track = {
       id: up.trackId, title: up.title, filename: up.filename, format: up.ext.toUpperCase(), key: up.key, size: up.size,
-      duration: up.duration, fingerprint, verified: true, locked: false, uploadedAt: Date.now(),
+      duration: up.duration, sampleRate: up.sampleRate || 0, lufs: up.lufs, rms: up.rms, peaks: up.peaks || null,
+      fingerprint, verified: true, locked: false, approved: false, uploadedAt: Date.now(),
     };
     p.tracks.push(track);
     p.updatedAt = Date.now();

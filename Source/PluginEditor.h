@@ -2,10 +2,11 @@
 
 #include "PluginProcessor.h"
 #include "UnityLookAndFeel.h"
+#include "UpdateChecker.h"
 
 namespace unitylink
 {
-/** Botón circular GO LIVE con anillo animado. */
+/** Boton circular GO LIVE con anillo animado. */
 class LiveButton final : public juce::Component
 {
 public:
@@ -32,7 +33,7 @@ private:
     bool hover = false, pressed = false;
 };
 
-/** Medidor estéreo horizontal. */
+/** Medidor estereo horizontal. */
 class StereoMeter final : public juce::Component
 {
 public:
@@ -42,7 +43,7 @@ private:
     float levels[2] {}, holds[2] {};
 };
 
-/** Código QR del link de escucha. */
+/** Codigo QR del link de escucha. */
 class QrView final : public juce::Component
 {
 public:
@@ -144,6 +145,11 @@ private:
                      sendButton     { unitylink::T ("ENVIAR", "SEND") },
                      copyNotesButton{ unitylink::T ("COPIAR NOTAS", "COPY NOTES") },
                      clearButton    { unitylink::T ("LIMPIAR", "CLEAR") };
+
+    // Aviso de version nueva disponible (no descarga nada: abre el link de
+    // descarga en el navegador cuando se hace clic).
+    unitylink::UpdateChecker updateChecker;
+    juce::HyperlinkButton updateLink;
 
     juce::Rectangle<int> leftCard, midCard, rightCard, pillArea;
     juce::String statusText, statusDetail, linkText, toastText;

@@ -36,6 +36,7 @@ const I18N = {
     tb_disabled: 'El estudio desactivó el talkback.', tb_offline: 'El estudio no está en vivo',
     tb_other: 'está hablando con el estudio…', tb_busy: 'está hablando, espera un momento',
     mic_unsupported: 'Tu navegador no permite usar el micrófono aquí (se necesita https)', mic_denied: 'Permite el micrófono para hablar con el estudio',
+    mic_denied_safari: 'Safari sigue bloqueando el micrófono para este sitio. Toca el ícono "aA" junto a la dirección → Ajustes de este sitio web → Micrófono → Permitir, y recarga la página (en iPhone: Ajustes → Safari → Micrófono).',
     notes_title: 'COMENTARIOS PARA EL ESTUDIO', notes_sub: 'Cada comentario se marca con el minuto exacto de la canción.',
     chat_ph: 'Ej. sube un poco la voz en el coro', send: 'Enviar',
     q_vocal: 'Sube la voz aquí', q_bass: 'Más bajo aquí', q_verb: 'Menos reverb aquí', q_bright: 'Más brillo aquí', q_love: 'Me encanta esta parte',
@@ -45,6 +46,14 @@ const I18N = {
     o_paused: 'El estudio pausó la transmisión. Vuelve en un momento.', o_nosignal: 'Señal interrumpida. Esperando audio del estudio…',
     e_badpass: 'Contraseña incorrecta.', e_needpass: 'Esta sala tiene contraseña.', e_full: 'La sala está llena.',
     media_title: 'Sesión en vivo',
+    ended_h1: 'La sesión ha terminado',
+    ended_body: 'Gracias por tu confianza en {studio} para hacer historia en la música.',
+    ended_fallback: 'este estudio',
+    ended_foot: 'Diseñado por Nacho Peace',
+    install_title: 'Instala UnityLink', install_body_android: 'Añádela a tu pantalla de inicio para escuchar tus sesiones como una app, sin abrir el navegador.',
+    install_body_ios: 'Toca el ícono de compartir y luego "Añadir a pantalla de inicio" para instalarla como una app.',
+    install_body_generic: 'Busca "Añadir a pantalla de inicio" o "Instalar aplicación" en el menú de tu navegador. Así siempre puedes volver a entrar con un código o link nuevo.',
+    install_btn: 'Instalar', install_dismiss: 'Ahora no',
   },
   en: {
     home_h1a: 'Hear the session', home_h1b: 'in real time.',
@@ -64,6 +73,7 @@ const I18N = {
     tb_disabled: 'The studio turned talkback off.', tb_offline: 'The studio is not live',
     tb_other: 'is talking to the studio…', tb_busy: 'is talking, please wait a moment',
     mic_unsupported: 'Your browser does not allow the microphone here (https is required)', mic_denied: 'Allow the microphone to talk to the studio',
+    mic_denied_safari: 'Safari is still blocking the microphone for this site. Tap the "aA" icon next to the address bar → Website Settings → Microphone → Allow, then reload the page (on iPhone: Settings → Safari → Microphone).',
     notes_title: 'NOTES FOR THE STUDIO', notes_sub: 'Every comment is stamped with the exact time in the song.',
     chat_ph: 'e.g. bring the vocal up a little in the chorus', send: 'Send',
     q_vocal: 'Vocal up here', q_bass: 'More bass here', q_verb: 'Less reverb here', q_bright: 'More brightness here', q_love: 'Love this part',
@@ -73,6 +83,14 @@ const I18N = {
     o_paused: 'The studio paused the stream. Back in a moment.', o_nosignal: 'Signal interrupted. Waiting for studio audio…',
     e_badpass: 'Wrong password.', e_needpass: 'This room has a password.', e_full: 'The room is full.',
     media_title: 'Live session',
+    ended_h1: 'The session has ended',
+    ended_body: 'Thank you for trusting {studio} to make music history.',
+    ended_fallback: 'this studio',
+    ended_foot: 'Designed by Nacho Peace',
+    install_title: 'Install UnityLink', install_body_android: 'Add it to your home screen to listen to your sessions like an app, without opening the browser.',
+    install_body_ios: 'Tap the share icon, then "Add to Home Screen" to install it as an app.',
+    install_body_generic: 'Look for "Add to Home Screen" or "Install app" in your browser’s menu. That way you can always come back in with a new code or link.',
+    install_btn: 'Install', install_dismiss: 'Not now',
   },
 };
 
@@ -353,6 +371,17 @@ function connect() {
   };
 }
 
+// La sesión terminó de forma voluntaria (el estudio cerró el plugin/el DAW o apagó GO LIVE):
+// mostramos una pantalla de agradecimiento y dejamos de intentar reconectar.
+function showEnded(studioName) {
+  UL.fatal = true;
+  try { UL.ws && UL.ws.close(); } catch (_) {}
+  stopTalk(true);
+  const name = studioName || UL.studio || t('ended_fallback');
+  $('#endedBody').textContent = t('ended_body').replace('{studio}', name);
+  show('#ended');
+}
+
 function handle(m) {
   switch (m.t) {
     case 'joined':
@@ -360,6 +389,7 @@ function handle(m) {
       (m.history || []).forEach(addMessage);
       setStudio(m.name);
       if (!m.live) { setLive(false, t('o_waiting')); setPill('wait', t('p_waiting')); }
+      setTimeout(() => window.dispatchEvent(new Event('ul:joined')), 3000);
       break;
     case 'live':
       setTalkbackAllowed(m.talkback !== false);
@@ -374,6 +404,9 @@ function handle(m) {
     case 'offline':
       setLive(false, t('o_paused'));
       setPill('off', t('p_paused'));
+      break;
+    case 'ended':
+      showEnded(m.name || UL.studio);
       break;
     case 'listeners':
       UL.listeners = m.n;
@@ -514,6 +547,18 @@ const canvas = $('#viz');
 const g = canvas.getContext('2d');
 let wave = new Float32Array(2048), spec = new Uint8Array(1024), t0 = performance.now();
 
+// Onda suavizada: en vez de dibujar la muestra cruda de cada frame (se ve dispersa/caótica),
+// cada punto se acerca con suavizado exponencial hacia el valor real → movimiento fluido y profesional.
+const PTS = 160;
+const smoothWave = new Float32Array(PTS + 1);
+// Partículas que flotan sobre la onda, su altura seguida de la amplitud en ese punto.
+const PARTICLES = 26;
+const particles = Array.from({ length: PARTICLES }, (_, i) => ({ x: Math.random(), spd: 0.05 + Math.random() * 0.09, off: Math.random() * Math.PI * 2, r: 1.2 + Math.random() * 1.8 }));
+
+// Los números (ms, dBFS) solo se refrescan cada ~180 ms: a 60 fps cambian tan rápido que no se alcanzan a leer.
+let lastUiText = 0;
+const UI_TEXT_MS = 180;
+
 function frame() {
   requestAnimationFrame(frame);
   if ($('#player').classList.contains('hidden')) return;
@@ -527,10 +572,11 @@ function frame() {
   const live = UL.live && UL.analyser;
   if (live) { UL.analyser.getFloatTimeDomainData(wave); UL.analyser.getByteFrequencyData(spec); }
 
-  // espectro
-  const bars = 72;
   const grad = g.createLinearGradient(0, 0, w, 0);
   grad.addColorStop(0, '#3fa9ff'); grad.addColorStop(1, '#2ef2c9');
+
+  // espectro
+  const bars = 72;
   for (let i = 0; i < bars; i++) {
     const idx = Math.floor(Math.pow(i / bars, 1.8) * 600) + 2;
     const v = live ? spec[idx] / 255 : 0.04 + 0.03 * Math.sin(now * 1.5 + i * 0.35);
@@ -542,56 +588,95 @@ function frame() {
   }
   g.globalAlpha = 1;
 
-  // onda
-  g.lineWidth = 3 * dpr;
+  // onda — se suaviza punto a punto para que el movimiento sea fluido, no disperso
+  const midY = h * 0.45;
+  for (let i = 0; i <= PTS; i++) {
+    let target;
+    if (live) {
+      const k = Math.floor((i / PTS) * (wave.length - 1));
+      target = wave[k] * h * 0.38;
+    } else {
+      target = Math.sin(i / PTS * Math.PI * 4 + now * 2) * h * 0.05 * Math.sin(i / PTS * Math.PI);
+    }
+    // Suavizado más fuerte cuando hay señal real (evita el salto errático), más ligero en reposo.
+    const k2 = live ? 0.22 : 0.12;
+    smoothWave[i] += (target - smoothWave[i]) * k2;
+  }
+
+  // área rellena bajo la onda, para una sensación más sólida y profesional
+  g.beginPath();
+  g.moveTo(0, h);
+  for (let i = 0; i <= PTS; i++) g.lineTo((i / PTS) * w, midY + smoothWave[i]);
+  g.lineTo(w, h);
+  g.closePath();
+  const fill = g.createLinearGradient(0, 0, 0, h);
+  fill.addColorStop(0, 'rgba(46,242,201,.16)');
+  fill.addColorStop(1, 'rgba(46,242,201,0)');
+  g.fillStyle = fill;
+  g.fill();
+
+  // línea principal
+  g.lineWidth = 2.5 * dpr;
   g.lineJoin = 'round'; g.lineCap = 'round';
   g.strokeStyle = grad;
-  g.shadowColor = 'rgba(46,242,201,.55)';
-  g.shadowBlur = 18 * dpr;
+  g.shadowColor = 'rgba(46,242,201,.5)';
+  g.shadowBlur = 14 * dpr;
   g.beginPath();
-  const pts = 160;
-  for (let i = 0; i <= pts; i++) {
-    const x = (i / pts) * w;
-    let y;
-    if (live) {
-      const k = Math.floor((i / pts) * (wave.length - 1));
-      y = h * 0.45 + wave[k] * h * 0.38;
-    } else {
-      y = h * 0.45 + Math.sin(i / pts * Math.PI * 4 + now * 2) * h * 0.05 * Math.sin(i / pts * Math.PI);
-    }
+  for (let i = 0; i <= PTS; i++) {
+    const x = (i / PTS) * w, y = midY + smoothWave[i];
     i ? g.lineTo(x, y) : g.moveTo(x, y);
   }
   g.stroke();
   g.shadowBlur = 0;
 
-  // medidor de nivel (pre-volumen = lo que sale del estudio)
+  // partículas: puntos de luz que flotan sobre la onda, su altura sigue la amplitud real
+  for (const p of particles) {
+    p.x += p.spd * 0.0035;
+    if (p.x > 1) p.x -= 1;
+    const idx = Math.min(PTS, Math.max(0, Math.round(p.x * PTS)));
+    const y = midY + smoothWave[idx] + Math.sin(now * 1.3 + p.off) * 4 * dpr;
+    const alpha = 0.25 + Math.min(1, Math.abs(smoothWave[idx]) / (h * 0.1)) * 0.5;
+    g.beginPath();
+    g.fillStyle = `rgba(63,169,255,${alpha.toFixed(2)})`;
+    g.arc(p.x * w, y, p.r * dpr, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  const nowMs = performance.now();
+  const doText = nowMs - lastUiText >= UI_TEXT_MS;
+  if (doText) lastUiText = nowMs;
+
+  // medidor de nivel (pre-volumen = lo que sale del estudio) — en RMS, no en pico
   if (live) {
-    let pk = 0;
-    for (let i = 0; i < wave.length; i++) { const a = Math.abs(wave[i]); if (a > pk) pk = a; }
-    const db = pk > 0 ? 20 * Math.log10(pk) : -100;
-    const nowMs = performance.now();
+    let sumSq = 0;
+    for (let i = 0; i < wave.length; i++) sumSq += wave[i] * wave[i];
+    const rms = Math.sqrt(sumSq / wave.length);
+    const db = rms > 0 ? 20 * Math.log10(rms) : -100;
     if (db >= UL.peakHold) { UL.peakHold = db; UL.peakHoldUntil = nowMs + 1500; }
     else if (nowMs > UL.peakHoldUntil) UL.peakHold = Math.max(db, UL.peakHold - 0.6);
-    const norm = (d) => Math.max(0, Math.min(1, (d + 60) / 60));
+    const norm = (d) => Math.max(0, Math.min(1, (d + 50) / 50));
     const m = $('.meter');
     m.style.setProperty('--mw', m.clientWidth + 'px');
     $('#meterFill').style.width = (norm(db) * 100) + '%';
     $('#meterHold').style.left = `calc(${norm(UL.peakHold) * 100}% - 2px)`;
-    const pl = $('#peakLabel');
-    pl.textContent = UL.peakHold <= -99 ? '-INF dBFS' : `${t('peak')} ${UL.peakHold.toFixed(1)} dBFS`;
-    pl.classList.toggle('clip', UL.peakHold > -0.05);
+    if (doText) {
+      const pl = $('#peakLabel');
+      pl.textContent = UL.peakHold <= -99 ? '-INF dBFS RMS' : `${t('peak')} ${UL.peakHold.toFixed(1)} dBFS RMS`;
+    }
   }
 
   // posición / estado
   const cp = currentPosition();
   const pos = cp.pos, playing = cp.playing && UL.live;
-  $('#position').textContent = fmtTime(pos);
-  $('#stamp').textContent = fmtTime(pos);
+  if (doText) {
+    $('#position').textContent = fmtTime(pos);
+    $('#stamp').textContent = fmtTime(pos);
+  }
   const st = $('#playState');
   st.textContent = playing ? '▶ ' + t('playing') : '❚❚ ' + t('stopped');
   st.classList.toggle('playing', playing);
 
-  if (UL.ctx) {
+  if (UL.ctx && doText) {
     const buffer = Math.max(0, UL.nextTime - UL.ctx.currentTime);
     const out = (UL.ctx.outputLatency || 0) + (UL.ctx.baseLatency || 0);
     const ms = Math.round((buffer + out + UL.rtt / 2) * 1000);
@@ -609,12 +694,12 @@ requestAnimationFrame(frame);
 const TB = { stream: null, node: null, enc: null, kind: null, on: false, locked: false, allowed: true,
              seq: 0, ts: 0, acc: new Float32Array(0), rpos: 0, rlast: 0, level: 0, starting: false };
 
-function toast(text) {
+function toast(text, ms) {
   const el = $('#toast');
   el.textContent = text;
   el.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.remove('show'), 2800);
+  toast._t = setTimeout(() => el.classList.remove('show'), ms || 2800);
 }
 
 function setTalkStatus(text) { $('#talkStatus').textContent = text; }
@@ -633,8 +718,13 @@ async function ensureMic() {
   try {
     TB.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-  } catch (_) {
-    toast(t('mic_denied'));
+  } catch (err) {
+    // En Safari/iOS el permiso del micrófono se recuerda POR SITIO dentro del propio Safari,
+    // separado del interruptor de Ajustes del sistema: si ya se rechazó una vez, seguirá fallando
+    // aunque el micrófono esté permitido a nivel de sistema. Lo avisamos explícitamente.
+    const isAppleBrowser = /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && /Safari/.test(navigator.userAgent) && !/Chrome|CriOS|FxiOS/.test(navigator.userAgent);
+    if (err && err.name === 'NotAllowedError' && isAppleBrowser) toast(t('mic_denied_safari'), 7000);
+    else toast(t('mic_denied'));
     return false;
   }
   const ctx = UL.ctx;
@@ -772,6 +862,71 @@ function stopTalk(force) {
   document.addEventListener('keyup', (e) => { if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') stopTalk(false); });
   setInterval(() => { btn.style.setProperty('--lvl', TB.on ? Math.min(1, TB.level * 3).toFixed(2) : 0); TB.level *= 0.9; }, 60);
 }
+
+// ------------------------------------------------------------------ Instalar como app (PWA)
+// Android/Chrome tiene su propio aviso nativo para instalar; aquí lo reforzamos con un banner
+// propio (mismo botón = "Aceptar" dispara el diálogo del sistema). iOS no tiene instalación
+// automática (restricción de Apple): mostramos instrucciones guiadas para Compartir → Añadir a inicio.
+// Cualquier otro navegador (Firefox en Android, etc., que no soporta "beforeinstallprompt")
+// recibe instrucciones genéricas de su propio menú. El ícono instalado siempre abre "/"
+// (la pantalla para ingresar un código o link), nunca una sesión específica — así sirve
+// para cualquier sesión futura, no solo la que estaba viendo cuando se instaló.
+(function setupInstallBanner() {
+  const KEY = 'ul_install_dismissed_at';
+  const DISMISS_DAYS = 14;
+  const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  if (isStandalone) return;
+
+  const dismissedAt = parseInt(store.get(KEY) || '0', 10);
+  if (dismissedAt && Date.now() - dismissedAt < DISMISS_DAYS * 86400000) return;
+
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) && !window.MSStream;
+  let deferredPrompt = null;
+
+  function dismiss() {
+    store.set(KEY, String(Date.now()));
+    const el = $('#installBanner');
+    if (el) { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }
+  }
+
+  function buildBanner(bodyText, showInstallBtn) {
+    if ($('#installBanner')) return;
+    const el = document.createElement('div');
+    el.id = 'installBanner';
+    el.className = 'installBanner';
+    el.innerHTML =
+      '<div class="installIcon"><svg viewBox="0 0 120 64" aria-hidden="true"><path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="#2ef2c9" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
+      `<div class="installBody"><div class="installTitle">${t('install_title')}</div><div class="installText">${bodyText}</div></div>` +
+      `<div class="installActions">${showInstallBtn ? `<button class="btn primary small" id="installBtn" type="button">${t('install_btn')}</button>` : ''}<button class="btn ghost small" id="installDismiss" type="button">${t('install_dismiss')}</button></div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    $('#installDismiss').addEventListener('click', dismiss);
+    if (showInstallBtn) {
+      $('#installBtn').addEventListener('click', async () => {
+        if (!deferredPrompt) return dismiss();
+        deferredPrompt.prompt();
+        try { await deferredPrompt.userChoice; } catch (_) {}
+        deferredPrompt = null;
+        dismiss();
+      });
+    }
+  }
+
+  if (isIOS) {
+    window.addEventListener('ul:joined', () => buildBanner(t('install_body_ios'), false), { once: true });
+    return;
+  }
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+  window.addEventListener('ul:joined', () => {
+    // Le damos un instante a "beforeinstallprompt" (Chromium) antes de decidir si mostramos
+    // el botón de instalar o, si el navegador no lo soporta (Firefox, etc.), instrucciones
+    // genéricas del menú del navegador.
+    setTimeout(() => {
+      if (deferredPrompt) buildBanner(t('install_body_android'), true);
+      else buildBanner(t('install_body_generic'), false);
+    }, 1200);
+  }, { once: true });
+})();
 
 applyLanguage();
 boot();

@@ -1,0 +1,57 @@
+{
+  "name": "unitylink-studio-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "UnityLink Studio — app de escritorio (Windows/Mac) que abre tu panel en una ventana propia, con notificaciones cuando un cliente comenta o aprueba una versión, y se actualiza sola.",
+  "author": "Peace Audio Labs",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "dist:mac": "electron-builder --mac --universal --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "sharp": "^0.33.5"
+  },
+  "build": {
+    "appId": "com.peaceaudiolabs.unitylinkstudio",
+    "productName": "UnityLink Studio",
+    "files": ["main.js", "main-preload.js", "setup.html", "setup-preload.js", "notifier.js", "updater-ui.js", "package.json"],
+    "directories": { "buildResources": "build" },
+    "publish": [{ "provider": "github", "owner": "nachopeace77", "repo": "UnityLink" }],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "UnityLink-Studio-Windows-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "installerIcon": "build/studio_header.ico",
+      "uninstallerIcon": "build/studio_header.ico",
+      "installerHeaderIcon": "build/studio_header.ico",
+      "installerSidebar": "build/studio_wizard.bmp",
+      "uninstallerSidebar": "build/studio_wizard.bmp"
+    },
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["universal"] }, { "target": "zip", "arch": ["universal"] }],
+      "icon": "build/icon.png",
+      "category": "public.app-category.music",
+      "artifactName": "UnityLink-Studio-macOS.${ext}"
+    },
+    "dmg": {
+      "background": "build/studio_dmg_bg.png",
+      "window": { "width": 660, "height": 420 },
+      "contents": [
+        { "x": 180, "y": 260, "type": "file" },
+        { "x": 480, "y": 260, "type": "link", "path": "/Applications" }
+      ]
+    }
+  }
+}

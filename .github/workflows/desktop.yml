@@ -1,0 +1,74 @@
+name: Build UnityLink Studio (desktop)
+
+# Se compila a mano (Actions -> Run workflow) o al publicar una etiqueta de
+# version (v*) -- esto ultimo tambien sube el instalador a esa misma version
+# en GitHub Releases, con el mismo nombre de archivo siempre, para que el
+# link /releases/latest/download/... nunca cambie aunque haya una version nueva.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    name: Escritorio ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            script: dist:win
+          - name: macOS
+            os: macos-latest
+            script: dist:mac
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Instalar dependencias
+        working-directory: desktop
+        run: npm install
+
+      - name: Generar icono (desde el SVG de la marca)
+        working-directory: desktop
+        run: node -e "require('sharp')('../server/public/icon.svg',{density:384}).resize(1024,1024).png().toFile('build/icon.png').then(()=>console.log('ok'))"
+
+      - name: Generar arte de marca del instalador (Pillow)
+        shell: bash
+        run: |
+          python -m pip install --quiet pillow
+          python installer/assets/brand.py --out desktop/build
+
+      - name: Compilar
+        working-directory: desktop
+        run: npm run ${{ matrix.script }}
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityLink-Studio-${{ matrix.name }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.dmg
+          if-no-files-found: error
+
+      - name: Publicar release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/dist/*.exe
+            desktop/dist/*.dmg

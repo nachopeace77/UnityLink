@@ -6,12 +6,17 @@
 <meta name="theme-color" content="#07090f">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="UnityLink">
+<meta name="mobile-web-app-capable" content="yes">
 <title>UnityLink · Peace Audio Labs</title>
+<link rel="manifest" id="manifestLink" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Allura&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/projects.css">
 </head>
@@ -24,7 +29,16 @@
       <path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="url(#wg)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span class="word"><b>UNITY</b><i>LINK</i></span>
   </span>
-  <div class="topRight"><button id="langBtn" class="langBtn" type="button" aria-label="Language / Idioma"><span data-l="es">ES</span><span data-l="en">EN</span></button></div>
+  <div class="topRight">
+    <span class="signature" aria-hidden="true">
+      <span class="sigText">
+        <span class="sigLabel">DESIGNED BY</span>
+        <span class="sigMark">Nacho Peace</span>
+        <svg class="sigSwoosh" viewBox="0 0 150 8" preserveAspectRatio="none"><path d="M3 6 C48 1, 104 1, 147 4" fill="none" stroke="url(#sigGrad)" stroke-width="1.6" stroke-linecap="round"/><defs><linearGradient id="sigGrad" x1="0" x2="1"><stop offset="0" stop-color="#3fa9ff"/><stop offset="1" stop-color="#2ef2c9"/></linearGradient></defs></svg>
+      </span>
+    </span>
+    <button id="langBtn" class="langBtn" type="button" aria-label="Language / Idioma"><span data-l="es">ES</span><span data-l="en">EN</span></button>
+  </div>
 </header>
 
 <main class="wide">
@@ -37,6 +51,7 @@
 
   <section id="album" class="screen hidden">
     <div class="hero">
+      <div class="heroGlow" aria-hidden="true"></div>
       <div class="cover" id="cover"></div>
       <div>
         <div class="eyebrow" data-i18n="private">PROYECTO PRIVADO</div>
@@ -53,6 +68,8 @@
     </div>
 
     <div class="card"><ol class="tracks" id="tracks"></ol></div>
+
+    <div id="versions" class="hidden"></div>
 
     <div class="cmts card">
       <div class="eyebrow" data-i18n="notes_title">COMENTARIOS PARA EL ESTUDIO</div>
@@ -74,7 +91,7 @@
       </div>
       <div class="seekWrap">
         <div class="seekTop"><span class="now ell" id="nowTitle">—</span><span class="times"><span id="cur">00:00</span> / <span id="dur">00:00</span></span></div>
-        <div class="seek" id="seek"><div class="rail"></div><div class="fill" id="fill"></div><div id="pins"></div></div>
+        <div class="seek" id="seek"><canvas id="wave"></canvas><div id="pins"></div></div>
       </div>
     </div>
   </section>
@@ -84,16 +101,27 @@
   <div class="modal card">
     <div class="lockIco"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z"/></svg></div>
     <h3 data-i18n="lock_title">Descarga deshabilitada</h3>
-    <p data-i18n="lock_text">La descarga de este material está deshabilitada hasta completar el pago del proyecto. Puedes seguir escuchándolo aquí.</p>
-    <button class="btn primary" id="lockOk" type="button" data-i18n="ok">Entendido</button>
+    <p data-i18n="lock_text">La descarga se activará de forma automática al completarse el pago correspondiente.</p>
+    <div class="modalActions">
+      <button class="btn primary" id="lockOk" type="button" data-i18n="ok">Entendido</button>
+      <button class="btn ghost" id="lockBack" type="button" data-i18n="back">Volver</button>
+    </div>
   </div>
 </div>
 
 <div id="toast" class="toast"></div>
 <audio id="audio" preload="metadata"></audio>
 
-<footer class="foot"><span>UnityLink</span><span class="sep">·</span><a href="https://www.peaceaudiolabs.com" target="_blank" rel="noopener">Peace Audio Labs</a><span class="sep">·</span><span>Designed by <a href="https://www.nachopeace.com" target="_blank" rel="noopener">Nacho Peace</a></span></footer>
+<footer class="foot"><span>UnityLink</span><span class="sep">·</span><a href="https://www.peaceaudiolabs.com" target="_blank" rel="noopener">Peace Audio Labs</a><span class="sep">·</span><a href="https://www.nachopeace.com" target="_blank" rel="noopener">www.nachopeace.com</a></footer>
 
+<script>
+  // El manifest de este link apunta directo al proyecto del cliente, para que
+  // al "Agregar a pantalla de inicio" el ícono abra siempre esta misma sesión.
+  (function () {
+    var m = location.pathname.match(/\/p\/([A-Za-z0-9]{16,40})/);
+    if (m) document.getElementById('manifestLink').href = '/p/' + m[1] + '/manifest.webmanifest';
+  })();
+</script>
 <script src="/project.js" type="module"></script>
 </body>
 </html>

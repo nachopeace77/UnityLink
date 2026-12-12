@@ -354,6 +354,14 @@ void StreamEngine::runSession (WebSocketClient& ws, const Settings& s)
         wait (2);
     }
 
+    // Si el hilo se detuvo a propósito (stop() / cierre del plugin o del DAW) y seguíamos en vivo,
+    // avisamos al servidor para que cierre la sala con un mensaje de despedida (no una caída de red).
+    if (threadShouldExit() && streaming.load())
+    {
+        auto bye = obj ({ { "t", "bye" } });
+        ws.sendText (juce::JSON::toString (bye, true));
+    }
+
     streaming = false;
     kbps = 0.0;
     {

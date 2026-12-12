@@ -83,6 +83,11 @@ async function adminApi(request, env, seg) {
   const s = studio(env);
   const m = request.method;
 
+  if (seg[0] === 'notifications' && seg.length === 1 && m === 'GET') {
+    const since = Number(new URL(request.url).searchParams.get('since')) || 0;
+    return json(await s.recentActivity(since));
+  }
+
   if (seg[0] === 'projects' && seg.length === 1) {
     if (m === 'GET') return json(await s.listProjects());
     if (m === 'POST') return json(await s.createProject(await readJson(request)), 201);
@@ -178,6 +183,37 @@ export default {
         const c = await s.addCommentByToken(m[1], m[3], await readJson(request));
         return c ? json(c, 201) : json({ error: 'bad_request' }, 400);
       }
+    }
+
+    // El cliente marca (o desmarca) como aprobada una versión de su canción
+    m = /^\/api\/p\/([A-Za-z0-9]{16,40})\/approve\/([A-Za-z0-9]{6,20})$/.exec(p);
+    if (m && request.method === 'POST') {
+      const body = await readJson(request);
+      const v = await studio(env).approveByToken(m[1], m[2], body.approved !== false);
+      return v ? json(v) : json({ error: 'not_found' }, 404);
+    }
+
+    // Manifest de instalación (PWA) propio de cada proyecto: el ícono que el
+    // cliente agrega a su pantalla de inicio abre siempre este mismo proyecto.
+    m = /^\/p\/([A-Za-z0-9]{16,40})\/manifest\.webmanifest$/.exec(p);
+    if (m) {
+      const v = await studio(env).viewByToken(m[1]);
+      if (!v) return json({ error: 'not_found' }, 404);
+      const manifest = {
+        name: v.artist ? `${v.title} · ${v.artist}` : v.title,
+        short_name: v.title.slice(0, 30),
+        description: 'UnityLink · Peace Audio Labs',
+        start_url: `/p/${m[1]}`,
+        scope: `/p/${m[1]}`,
+        display: 'standalone',
+        background_color: '#07090f',
+        theme_color: '#07090f',
+        icons: v.cover
+          ? [{ src: `/media/p/${m[1]}/cover?v=${v.coverV}`, sizes: '512x512', purpose: 'any' },
+             { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }]
+          : [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
+      };
+      return json(manifest, 200, { 'cache-control': 'private, max-age=300' });
     }
 
     // Archivos de un proyecto

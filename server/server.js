@@ -170,6 +170,7 @@ function attach(ws, req) {
       case 'chat': return onChat(ws, msg);
       case 'talk': return onTalk(ws, msg);
       case 'talkback': return onTalkbackSetting(ws, msg);
+      case 'bye': return onBye(ws);
       case 'ping': return ws.send({ t: 'pong', ts: msg.ts });
       default: return;
     }
@@ -295,6 +296,19 @@ function onTalk(ws, msg) {
   } else {
     releaseTalk(room, ws);
   }
+}
+
+// El plugin avisa explícitamente (cierre de sesión/DAW, o STOP) antes de desconectar:
+// es un cierre deliberado, así que mandamos 'ended' (pantalla de agradecimiento),
+// no 'offline' (que implica una caída de red / reconexión).
+function onBye(ws) {
+  const room = ws.room;
+  if (!room || room.host !== ws) return;
+  room.host = null;
+  if (room.talker) releaseTalk(room, room.talker);
+  room.idleSince = Date.now();
+  for (const l of room.listeners) l.send({ t: 'ended', name: room.name });
+  log(`estudio cerró la sesión  sala=${room.code}`);
 }
 
 function onTalkbackSetting(ws, msg) {

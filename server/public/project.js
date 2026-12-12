@@ -12,9 +12,14 @@ const I18N = {
     notes_title: 'COMENTARIOS PARA EL ESTUDIO', notes_on: 'Sobre', notes_sub: 'cada comentario queda marcado en el minuto exacto.',
     chat_ph: 'Ej. sube un poco la voz en el coro', name_ph: 'Tu nombre', send: 'Enviar', studio: 'Estudio',
     empty: 'Aún no hay comentarios en esta canción. Escribe lo que quieras cambiar: queda marcado en el minuto exacto.',
-    lock_title: 'Descarga deshabilitada', lock_text: 'La descarga de este material está deshabilitada hasta completar el pago del proyecto. Puedes seguir escuchándolo aquí.',
-    ok: 'Entendido', download: 'Descargar', locked: 'Descarga bloqueada', need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
+    lock_title: 'Descarga deshabilitada', lock_text: 'La descarga se activará de forma automática al completarse el pago correspondiente.',
+    ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
     err: 'No se pudo enviar. Revisa tu conexión.', play_err: 'Este navegador no puede reproducir este formato.',
+    versions: 'versiones', approve: 'APROBAR', approved: '✓ APROBADA', approve_sent: 'Preferencia guardada', single_version: 'MASTER',
+    install_title: 'Instala UnityLink', install_body_android: 'Añádela a tu pantalla de inicio para abrir tus proyectos como una app, sin buscar el link.',
+    install_body_ios: 'Toca el ícono de compartir y luego "Añadir a pantalla de inicio" para instalarla como una app.',
+    install_body_generic: 'Busca "Añadir a pantalla de inicio" o "Instalar aplicación" en el menú de tu navegador.',
+    install_btn: 'Instalar', install_dismiss: 'Ahora no',
   },
   en: {
     nf_a: 'This link', nf_b: 'is not available.', nf_lead: 'The studio may have changed or removed the project. Ask your engineer for a new link.',
@@ -22,9 +27,14 @@ const I18N = {
     notes_title: 'NOTES FOR THE STUDIO', notes_on: 'On', notes_sub: 'every comment is stamped with the exact time.',
     chat_ph: 'e.g. bring the vocal up a little in the chorus', name_ph: 'Your name', send: 'Send', studio: 'Studio',
     empty: 'No comments on this song yet. Write what you would like changed: it is stamped with the exact time.',
-    lock_title: 'Download disabled', lock_text: 'Downloading this material is disabled until the project is paid in full. You can keep listening here.',
-    ok: 'Got it', download: 'Download', locked: 'Download locked', need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
+    lock_title: 'Download disabled', lock_text: 'The download will activate automatically once payment is completed.',
+    ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
     err: 'Could not send. Check your connection.', play_err: 'This browser cannot play this format.',
+    versions: 'versions', approve: 'APPROVE', approved: '✓ APPROVED', approve_sent: 'Preference saved', single_version: 'MASTER',
+    install_title: 'Install UnityLink', install_body_android: 'Add it to your home screen to open your projects like an app, without searching for the link.',
+    install_body_ios: 'Tap the share icon, then "Add to Home Screen" to install it as an app.',
+    install_body_generic: 'Look for "Add to Home Screen" or "Install app" in your browser’s menu.',
+    install_btn: 'Install', install_dismiss: 'Not now',
   },
 };
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
@@ -32,7 +42,7 @@ const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
 const token = (location.pathname.match(/\/p\/([A-Za-z0-9]{16,40})/) || [])[1];
 const audio = $('#audio');
-const S = { album: null, idx: -1, comments: [], durations: {} };
+const S = { album: null, idx: -1, comments: [], durations: {}, infoOpen: null };
 
 const ICON = {
   play: '<path d="M8 5v14l11-7z" fill="currentColor"/>',
@@ -51,7 +61,7 @@ function applyLanguage() {
   for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
   for (const s of document.querySelectorAll('#langBtn span')) s.classList.toggle('on', s.dataset.l === LANG);
   $('#cmtList').dataset.empty = t('empty');
-  if (S.album) { renderMeta(); renderTracks(); renderComments(); }
+  if (S.album) { renderMeta(); renderTracks(); renderComments(); renderVersions(); }
 }
 $('#langBtn').addEventListener('click', () => { LANG = LANG === 'es' ? 'en' : 'es'; store.set('ul_lang', LANG); applyLanguage(); });
 
@@ -63,13 +73,119 @@ function renderMeta() {
   $('#meta').textContent = `${a.tracks.length} ${a.tracks.length === 1 ? t('song') : t('songs')}${total ? ' · ' + fmt(total) : ''}`;
 }
 
+function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz` : ''; }
+
+// Versiones: canciones subidas con el mismo título se agrupan como v1, v2, v3…
+// en el orden en que se subieron. Toda canción tiene botón de aprobar, aunque
+// el estudio solo haya subido una versión (un grupo de 1).
+function versionGroups() {
+  const by = new Map();
+  for (const tr of S.album.tracks) {
+    const key = (tr.title || '').trim().toLowerCase();
+    if (!by.has(key)) by.set(key, []);
+    by.get(key).push(tr);
+  }
+  return [...by.values()];
+}
+
+// Forma de onda real de cada canción (calculada por el estudio al subir el
+// archivo). Si una canción no la tiene todavía (se subió antes de esta
+// función), mostramos un patrón decorativo estable en su lugar.
+const wavePseudo = new Map();
+function peaksFor(tr) {
+  if (Array.isArray(tr.peaks) && tr.peaks.length > 4) return tr.peaks;
+  if (!wavePseudo.has(tr.id)) {
+    let seed = 0; for (const ch of tr.id) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
+    const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    wavePseudo.set(tr.id, Array.from({ length: 120 }, (_, i) => 0.15 + 0.55 * Math.abs(Math.sin(i * 0.4 + seed)) * (0.5 + rnd() * 0.5)));
+  }
+  return wavePseudo.get(tr.id);
+}
+function waveBars(id, n) { return peaksFor({ id, peaks: null }).slice(0, n).map((v) => `<span style="height:${Math.max(3, Math.round(v * 20))}px"></span>`).join(''); }
+
+function drawWave(canvas, peaks, ratio) {
+  if (!canvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const n = peaks.length;
+  const gap = Math.max(1, w / n * 0.28);
+  const bw = Math.max(1, w / n - gap);
+  const mid = h / 2;
+  const playedX = ratio * w;
+  for (let i = 0; i < n; i++) {
+    const x = (i / n) * w;
+    const bh = Math.max(2, peaks[i] * (h - 6));
+    g.fillStyle = x <= playedX ? '#e8ecf5' : 'rgba(232,236,245,.28)';
+    g.fillRect(x, mid - bh / 2, bw, bh);
+  }
+}
+
+let waveRAF = null;
+function scheduleWaveRedraw() {
+  if (waveRAF) return;
+  waveRAF = requestAnimationFrame(() => {
+    waveRAF = null;
+    const tr = S.album && S.album.tracks[S.idx];
+    if (!tr) return;
+    const d = audio.duration || dur(tr) || 0;
+    drawWave($('#wave'), peaksFor(tr), d ? audio.currentTime / d : 0);
+  });
+}
+window.addEventListener('resize', scheduleWaveRedraw);
+
+function renderVersions() {
+  const box = $('#versions');
+  if (!box) return;
+  const groups = versionGroups();
+  if (!groups.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  box.innerHTML = groups.map((g) => {
+    const approvedOne = g.find((v) => v.approved);
+    const sub = g.length > 1
+      ? `${g.length} ${t('versions')}${approvedOne ? ` · v${g.length - g.indexOf(approvedOne)} ${t('approved').replace('✓ ', '')}` : ''}`
+      : '';
+    return `
+    <div class="card verCard">
+      <div class="verHead">
+        <div class="verIcon"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="var(--mint)" stroke-width="1.6" d="M9 17V7l11-2v10M9 17a3 3 0 1 1-2-2.83M20 15a3 3 0 1 1-2-2.83"/></svg></div>
+        <div class="grow"><div class="verTitle ell">${esc(g[0].title)}</div>${sub ? `<div class="verSub">${sub}</div>` : ''}</div>
+      </div>
+      <div class="verTimeline">
+        ${g.map((v, i) => `
+          <div class="verItem${v.approved ? ' on' : ''}">
+            <div class="verLeft">
+              <span class="verLabel">${g.length > 1 ? `v${g.length - i}` : t('single_version')}</span>
+              <span class="verMeta">${esc(v.format || '')}${fmtHz(v.sampleRate) ? ' · ' + fmtHz(v.sampleRate) : ''}</span>
+            </div>
+            <button class="approveBtn${v.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${v.id}">
+              ${v.approved ? t('approved') : t('approve')}</button>
+          </div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
 function renderTracks() {
   const ol = $('#tracks');
   ol.innerHTML = S.album.tracks.map((tr, i) => `
     <li class="trk${i === S.idx ? ' on' : ''}" data-i="${i}">
-      <span class="n">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="16" height="16">' + ICON.pause + '</svg>' : tr.n}</span>
-      <div class="grow"><div class="tt ell">${esc(tr.title)}</div><div class="sub">${esc(tr.format || '')}</div></div>
+      <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
+      <span class="trkWave" aria-hidden="true">${waveBars(tr.id, 9)}</span>
+      <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
+        <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)].filter(Boolean).map((x) => `<span class="pill">${x}</span>`).join('')}</div></div>
       <span class="dur">${dur(tr) ? fmt(dur(tr)) : ''}</span>
+      <span class="infoWrap">
+        <button class="iconBtn info" data-info="${i}" type="button" aria-label="LUFS y RMS" title="LUFS y RMS">⋯</button>
+        ${S.infoOpen === i ? `<div class="infoPop">
+            <div class="infoRow"><span>LUFS</span><b>${typeof tr.lufs === 'number' ? tr.lufs.toFixed(1) : '—'}</b></div>
+            <div class="infoRow"><span>RMS</span><b>${typeof tr.rms === 'number' ? tr.rms.toFixed(1) + ' dB' : '—'}</b></div>
+          </div>` : ''}
+      </span>
       <button class="iconBtn${tr.locked ? ' locked' : ''}" data-dl="${i}" type="button" title="${tr.locked ? t('locked') : t('download')}" aria-label="${tr.locked ? t('locked') : t('download')}">
         <svg viewBox="0 0 24 24">${tr.locked ? ICON.lock : ICON.dl}</svg></button>
     </li>`).join('');
@@ -92,12 +208,15 @@ function select(i, autoplay) {
       } catch (_) {}
     }
     loadComments();
+    scheduleWaveRedraw();
   }
   if (autoplay) audio.play().catch(() => {});
   renderTracks();
 }
 
 $('#tracks').addEventListener('click', (e) => {
+  const info = e.target.closest('[data-info]');
+  if (info) { e.stopPropagation(); const i = Number(info.dataset.info); S.infoOpen = S.infoOpen === i ? null : i; renderTracks(); return; }
   const dl = e.target.closest('[data-dl]');
   if (dl) {
     const tr = S.album.tracks[Number(dl.dataset.dl)];
@@ -110,7 +229,22 @@ $('#tracks').addEventListener('click', (e) => {
   const i = Number(li.dataset.i);
   if (i === S.idx) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); } else select(i, true);
 });
+document.addEventListener('click', (e) => { if (S.infoOpen != null && !e.target.closest('.infoWrap')) { S.infoOpen = null; renderTracks(); } });
+
+$('#versions')?.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-approve]');
+  if (!b) return;
+  b.disabled = true;
+  const id = b.dataset.approve;
+  const tr = S.album.tracks.find((x) => x.id === id);
+  try {
+    const r = await fetch(`/api/p/${token}/approve/${id}`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ approved: !(tr && tr.approved) }) });
+    if (r.ok) { S.album = await r.json(); renderVersions(); renderTracks(); toast(t('approve_sent')); }
+  } finally { b.disabled = false; }
+});
 $('#lockOk').addEventListener('click', () => $('#lockModal').classList.add('hidden'));
+$('#lockBack')?.addEventListener('click', () => $('#lockModal').classList.add('hidden'));
 $('#lockModal').addEventListener('click', (e) => { if (e.target.id === 'lockModal') $('#lockModal').classList.add('hidden'); });
 
 $('#playAll').addEventListener('click', () => select(S.idx < 0 ? 0 : S.idx, true));
@@ -125,16 +259,17 @@ audio.addEventListener('error', () => { if (audio.src) toast(t('play_err')); });
 audio.addEventListener('loadedmetadata', () => {
   const tr = S.album.tracks[S.idx];
   if (tr && isFinite(audio.duration)) { S.durations[tr.id] = audio.duration; renderMeta(); renderTracks(); renderPins(); }
+  scheduleWaveRedraw();
 });
 audio.addEventListener('timeupdate', () => {
   const d = audio.duration || dur(S.album.tracks[S.idx] || {});
   $('#cur').textContent = fmt(audio.currentTime);
   $('#dur').textContent = fmt(d);
   $('#stamp').textContent = fmt(audio.currentTime);
-  $('#fill').style.width = d ? `${(audio.currentTime / d) * 100}%` : '0';
+  scheduleWaveRedraw();
 });
 
-// Barra de posición (ratón y dedo)
+// Barra de posición (ratón y dedo), sobre la forma de onda real
 {
   const seek = $('#seek');
   const go = (e) => {
@@ -142,6 +277,7 @@ audio.addEventListener('timeupdate', () => {
     const d = audio.duration;
     if (!d) return;
     audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d;
+    scheduleWaveRedraw();
   };
   seek.addEventListener('pointerdown', (e) => { if (S.idx < 0) return; seek.setPointerCapture(e.pointerId); go(e); seek.onpointermove = go; });
   seek.addEventListener('pointerup', () => { seek.onpointermove = null; });
@@ -202,6 +338,68 @@ $('#cmtForm').addEventListener('submit', async (e) => {
   } catch (_) { toast(t('err')); }
 });
 
+// ------------------------------------------------------------------ Instalar como app (PWA)
+// Chrome/Edge/Brave/Samsung Internet (Android) tienen su propio aviso de instalación
+// (evento "beforeinstallprompt"); lo reforzamos con un banner propio. iOS Safari no
+// tiene instalación automática (restricción de Apple): mostramos instrucciones guiadas.
+// Cualquier otro navegador (p.ej. Firefox en Android) recibe instrucciones genéricas.
+(function setupInstallBanner() {
+  const KEY = 'ul_install_dismissed_at';
+  const DISMISS_DAYS = 14;
+  const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  if (isStandalone) return;
+  const dismissedAt = parseInt(store.get(KEY) || '0', 10);
+  if (dismissedAt && Date.now() - dismissedAt < DISMISS_DAYS * 86400000) return;
+  if (!/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return; // solo tiene sentido en celular
+
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) && !window.MSStream;
+  let deferredPrompt = null;
+
+  function dismiss() {
+    store.set(KEY, String(Date.now()));
+    const el = $('#installBanner');
+    if (el) { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }
+  }
+
+  function buildBanner(bodyText, showInstallBtn) {
+    if ($('#installBanner')) return;
+    const el = document.createElement('div');
+    el.id = 'installBanner';
+    el.className = 'installBanner';
+    el.innerHTML =
+      '<div class="installIcon"><svg viewBox="0 0 120 64" aria-hidden="true"><path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="#2ef2c9" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
+      `<div class="installBody"><div class="installTitle">${t('install_title')}</div><div class="installText">${bodyText}</div></div>` +
+      `<div class="installActions">${showInstallBtn ? `<button class="btn primary small" id="installBtn" type="button">${t('install_btn')}</button>` : ''}<button class="btn ghost small" id="installDismiss" type="button">${t('install_dismiss')}</button></div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    $('#installDismiss').addEventListener('click', dismiss);
+    if (showInstallBtn) {
+      $('#installBtn').addEventListener('click', async () => {
+        if (!deferredPrompt) return dismiss();
+        deferredPrompt.prompt();
+        try { await deferredPrompt.userChoice; } catch (_) {}
+        deferredPrompt = null;
+        dismiss();
+      });
+    }
+  }
+
+  if (isIOS) {
+    window.addEventListener('ul:albumReady', () => buildBanner(t('install_body_ios'), false), { once: true });
+    return;
+  }
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+  window.addEventListener('ul:albumReady', () => {
+    // Le damos un instante a "beforeinstallprompt" (Chromium) antes de decidir
+    // si mostramos el botón de instalar o, si el navegador no lo soporta
+    // (Firefox, etc.), las instrucciones genéricas del menú del navegador.
+    setTimeout(() => {
+      if (deferredPrompt) buildBanner(t('install_body_android'), true);
+      else buildBanner(t('install_body_generic'), false);
+    }, 1200);
+  }, { once: true });
+})();
+
 async function boot() {
   applyLanguage();
   $('#cmtForm').elements.who.value = store.get('ul_name') || '';
@@ -218,7 +416,9 @@ async function boot() {
   $('#cover').innerHTML = a.cover ? `<img class="cover" alt="" src="/media/p/${token}/cover?v=${a.coverV}">` : ICON.disc;
   renderMeta();
   renderTracks();
+  renderVersions();
   show('#album');
   if (a.tracks.length) select(0, false);
+  window.dispatchEvent(new Event('ul:albumReady'));
 }
 boot();
