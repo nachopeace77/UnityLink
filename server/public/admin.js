@@ -188,7 +188,7 @@ function renderTracks() {
       <span class="n muted center" style="font-weight:600">${i + 1}</span>
       <div class="grow">
         <input class="title" value="${esc(tr.title)}" data-act="title" maxlength="160">
-        <div class="muted" style="font-size:12.5px;padding:0 10px">${esc(tr.format)}${tr.sampleRate ? ' · ' + (tr.sampleRate / 1000).toFixed(tr.sampleRate % 1000 ? 1 : 0) + ' kHz' : ''} · ${fmt(tr.duration)} · ${mb(tr.size)} · <span class="ok">✓ ${t('verified')}</span>${typeof tr.lufs === 'number' ? ` · <span class="spec">${tr.lufs.toFixed(1)} LUFS</span>` : ''}${typeof tr.rms === 'number' ? ` · <span class="spec">${tr.rms.toFixed(1)} dB RMS</span>` : ''}</div>
+        <div class="muted" style="font-size:12.5px;padding:0 10px">${esc(tr.format)}${tr.sampleRate ? ' · ' + (tr.sampleRate / 1000).toFixed(tr.sampleRate % 1000 ? 1 : 0) + ' kHz' : ''} · ${fmt(tr.duration)} · ${mb(tr.size)} · <span class="ok">✓ ${t('verified')}</span>${typeof tr.lufs === 'number' ? ` · <span class="spec">${tr.lufs.toFixed(1)} LUFS</span>` : ''}${typeof tr.rms === 'number' ? ` · <span class="spec">${tr.rms.toFixed(1)} dB RMS</span>` : ''}${tr.approved ? ` · <span class="spec" style="color:var(--mint)">✓ ${LANG === 'es' ? 'Aprobada por el cliente' : 'Approved by client'}</span>` : ''}</div>
       </div>
       <div class="tools">
         <button class="btn small${eff ? '' : ' ghost'}" data-act="lock" type="button" ${p.locked ? 'disabled title="' + t('lock_all_on').replace(/<[^>]+>/g, '') + '"' : ''}
