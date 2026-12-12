@@ -103,10 +103,9 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .ctrlHead label { white-space: nowrap; }
 .ctrlHead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .val { font-size: 12.5px; font-weight: 600; color: var(--mint); letter-spacing: .04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.val.clip { color: var(--danger); }
 .meter { position: relative; height: 10px; border-radius: 6px; background: var(--bg2); overflow: hidden; margin-top: 6px; }
 #meterFill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px;
-  background: linear-gradient(90deg, var(--blue) 0%, var(--mint) 70%, var(--amber) 90%, var(--danger) 100%); background-size: var(--mw, 300px) 100%; }
+  background: linear-gradient(90deg, var(--blue) 0%, var(--mint) 75%, var(--amber) 100%); background-size: var(--mw, 300px) 100%; }
 #meterHold { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); left: 0; }
 
 .talk { margin-top: 14px; padding: 20px; display: flex; align-items: center; gap: 20px; justify-content: space-between; }
@@ -153,6 +152,35 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .quick button { font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--edge);
   border-radius: 99px; padding: 7px 12px; cursor: pointer; }
 .quick button:hover { border-color: rgba(46,242,201,.6); }
+
+.endedScreen { min-height: 70vh; display: flex; align-items: center; justify-content: center; }
+.endedCard { max-width: 520px; width: 100%; padding: 48px 32px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.endedIcon { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
+  background: radial-gradient(circle, rgba(46,242,201,.18), transparent 70%); color: var(--mint); }
+.endedIcon svg { width: 36px; height: 36px; }
+.endedScreen h1 { font-size: clamp(26px, 5vw, 34px); margin: 0 0 6px; }
+.endedBody { color: var(--dim); font-size: 16px; line-height: 1.5; max-width: 420px; margin: 0 0 18px; }
+.endedLink { color: var(--text); font-weight: 600; letter-spacing: .04em; text-decoration: none; border-bottom: 1px solid rgba(46,242,201,.5); padding-bottom: 2px; }
+.endedLink:hover { color: var(--mint); }
+.endedFoot { margin-top: 18px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+
+.installBanner { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 20;
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(20,26,38,.97), rgba(12,16,25,.97)); border: 1px solid var(--edge);
+  box-shadow: 0 16px 50px -12px rgba(0,0,0,.6); backdrop-filter: blur(14px);
+  transform: translateY(140%); opacity: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; max-width: 480px; margin: 0 auto; }
+.installBanner.show { transform: translateY(0); opacity: 1; }
+.installIcon { flex: none; width: 40px; height: 26px; }
+.installBody { flex: 1; min-width: 0; }
+.installTitle { font-weight: 600; font-size: 14.5px; }
+.installText { color: var(--dim); font-size: 12.5px; line-height: 1.4; margin-top: 2px; }
+.installActions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.installActions .btn { white-space: nowrap; }
+@media (max-width: 560px) {
+  .installBanner { flex-direction: column; align-items: stretch; text-align: center; }
+  .installActions { flex-direction: row; }
+  .installActions .btn { flex: 1; }
+}
 
 .foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; color: var(--dim); font-size: 12px; letter-spacing: .12em; padding: 24px 16px; text-transform: uppercase; }
 .foot a { color: var(--text); text-decoration: none; }
