@@ -180,6 +180,14 @@ export default {
       }
     }
 
+    // El cliente marca (o desmarca) como aprobada una versión de su canción
+    m = /^\/api\/p\/([A-Za-z0-9]{16,40})\/approve\/([A-Za-z0-9]{6,20})$/.exec(p);
+    if (m && request.method === 'POST') {
+      const body = await readJson(request);
+      const v = await studio(env).approveByToken(m[1], m[2], body.approved !== false);
+      return v ? json(v) : json({ error: 'not_found' }, 404);
+    }
+
     // Archivos de un proyecto
     m = /^\/media\/p\/([A-Za-z0-9]{16,40})\/(cover|[A-Za-z0-9]{6,20})$/.exec(p);
     if (m) {
