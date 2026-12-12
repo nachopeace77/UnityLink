@@ -68,7 +68,8 @@ function renderMeta() {
 function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz` : ''; }
 
 // Versiones: canciones subidas con el mismo título se agrupan como v1, v2, v3…
-// en el orden en que se subieron, para que el cliente apruebe la que prefiera.
+// en el orden en que se subieron. Toda canción tiene botón de aprobar, aunque
+// el estudio solo haya subido una versión (un grupo de 1).
 function versionGroups() {
   const by = new Map();
   for (const tr of S.album.tracks) {
@@ -76,7 +77,7 @@ function versionGroups() {
     if (!by.has(key)) by.set(key, []);
     by.get(key).push(tr);
   }
-  return [...by.values()].filter((g) => g.length > 1);
+  return [...by.values()];
 }
 
 function renderVersions() {
@@ -87,10 +88,10 @@ function renderVersions() {
   box.classList.remove('hidden');
   box.innerHTML = groups.map((g) => `
     <div class="verGroup">
-      <div class="eyebrow">${esc(g[0].title)} <span>${g.length} ${t('versions')}</span></div>
+      <div class="eyebrow">${esc(g[0].title)}${g.length > 1 ? ` <span>${g.length} ${t('versions')}</span>` : ''}</div>
       ${g.map((v, i) => `
         <div class="verRow">
-          <div class="verLeft"><span class="verBadge">v${g.length - i}</span>
+          <div class="verLeft">${g.length > 1 ? `<span class="verBadge">v${g.length - i}</span>` : ''}
             <span class="verMeta"><b>${esc(v.title)}</b> · ${esc(v.format || '')}${fmtHz(v.sampleRate) ? ' · ' + fmtHz(v.sampleRate) : ''}</span></div>
           <button class="approveBtn${v.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${v.id}">
             ${v.approved ? t('approved') : t('approve')}</button>
