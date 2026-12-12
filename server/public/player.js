@@ -36,7 +36,9 @@ const I18N = {
     tb_disabled: 'El estudio desactivó el talkback.', tb_offline: 'El estudio no está en vivo',
     tb_other: 'está hablando con el estudio…', tb_busy: 'está hablando, espera un momento',
     mic_unsupported: 'Tu navegador no permite usar el micrófono aquí (se necesita https)', mic_denied: 'Permite el micrófono para hablar con el estudio',
-    mic_denied_safari: 'Safari sigue bloqueando el micrófono para este sitio. Toca el ícono "aA" junto a la dirección → Ajustes de este sitio web → Micrófono → Permitir, y recarga la página (en iPhone: Ajustes → Safari → Micrófono).',
+    mic_denied_safari: 'Este sitio sigue bloqueando el micrófono para iPhone/iPad (afecta a Safari y también a Chrome, ya que en iOS usan el mismo motor). Toca el ícono "aA" o "⚙" junto a la dirección → Ajustes de este sitio web → Micrófono → Permitir, y recarga la página (en iPhone: Ajustes → Safari → Micrófono → Permitir para este sitio).',
+    mic_private: 'El micrófono no funciona en modo de Navegación Privada en iPhone/iPad. Cierra esta pestaña privada y abre el mismo link en una pestaña normal para poder hablar con el estudio.',
+    mic_denied_chrome: 'Haz clic en el ícono de información o candado junto a la dirección → Permisos del sitio → Micrófono → Permitir. Si sigue sin funcionar, revisa también en Ajustes del Sistema → Privacidad y seguridad → Micrófono, que tu navegador tenga acceso, y recarga la página.',
     notes_title: 'COMENTARIOS PARA EL ESTUDIO', notes_sub: 'Cada comentario se marca con el minuto exacto de la canción.',
     chat_ph: 'Ej. sube un poco la voz en el coro', send: 'Enviar',
     q_vocal: 'Sube la voz aquí', q_bass: 'Más bajo aquí', q_verb: 'Menos reverb aquí', q_bright: 'Más brillo aquí', q_love: 'Me encanta esta parte',
@@ -73,7 +75,9 @@ const I18N = {
     tb_disabled: 'The studio turned talkback off.', tb_offline: 'The studio is not live',
     tb_other: 'is talking to the studio…', tb_busy: 'is talking, please wait a moment',
     mic_unsupported: 'Your browser does not allow the microphone here (https is required)', mic_denied: 'Allow the microphone to talk to the studio',
-    mic_denied_safari: 'Safari is still blocking the microphone for this site. Tap the "aA" icon next to the address bar → Website Settings → Microphone → Allow, then reload the page (on iPhone: Settings → Safari → Microphone).',
+    mic_denied_safari: 'This site is still blocking the microphone on iPhone/iPad (this affects Safari and also Chrome, since iOS forces them to share the same engine). Tap the "aA" or "⚙" icon next to the address bar → Website Settings → Microphone → Allow, then reload the page (on iPhone: Settings → Safari → Microphone → Allow for this site).',
+    mic_private: 'The microphone does not work in Private Browsing on iPhone/iPad. Close this private tab and open the same link in a regular tab to talk to the studio.',
+    mic_denied_chrome: 'Click the info/lock icon next to the address bar → Site settings → Microphone → Allow. If it still does not work, also check System Settings → Privacy & Security → Microphone to make sure your browser has access, then reload the page.',
     notes_title: 'NOTES FOR THE STUDIO', notes_sub: 'Every comment is stamped with the exact time in the song.',
     chat_ph: 'e.g. bring the vocal up a little in the chorus', send: 'Send',
     q_vocal: 'Vocal up here', q_bass: 'More bass here', q_verb: 'Less reverb here', q_bright: 'More brightness here', q_love: 'Love this part',
@@ -719,11 +723,31 @@ async function ensureMic() {
     TB.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   } catch (err) {
-    // En Safari/iOS el permiso del micrófono se recuerda POR SITIO dentro del propio Safari,
-    // separado del interruptor de Ajustes del sistema: si ya se rechazó una vez, seguirá fallando
-    // aunque el micrófono esté permitido a nivel de sistema. Lo avisamos explícitamente.
-    const isAppleBrowser = /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && /Safari/.test(navigator.userAgent) && !/Chrome|CriOS|FxiOS/.test(navigator.userAgent);
-    if (err && err.name === 'NotAllowedError' && isAppleBrowser) toast(t('mic_denied_safari'), 7000);
+    const ua = navigator.userAgent;
+    // iOS obliga a TODOS los navegadores (Safari, Chrome/CriOS, Firefox/FxiOS, etc.) a usar el
+    // motor WebKit de Apple, así que comparten la misma restricción de permisos de micrófono
+    // por sitio — no es exclusivo de "Safari" como marca. (iPadOS con teclado reporta un user
+    // agent de "Macintosh", por eso se distingue con maxTouchPoints).
+    const isIOS = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const isMacSafari = /Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua);
+    const isMacChrome = /Macintosh/.test(ua) && /Chrome/.test(ua) && navigator.maxTouchPoints <= 1;
+    const isWebKitApple = isIOS || isMacSafari;
+
+    // La Navegación Privada en iOS bloquea el micrófono por completo (no hay almacenamiento
+    // persistente de permisos en una pestaña privada), aunque el sistema diga que el permiso
+    // está concedido. Lo detectamos con una estimación de cuota de almacenamiento, que es muy
+    // baja en modo privado.
+    let privateMode = false;
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        const { quota } = await navigator.storage.estimate();
+        if (quota && quota < 120 * 1024 * 1024) privateMode = true;
+      }
+    } catch (_) {}
+
+    if (err && err.name === 'NotAllowedError' && privateMode && isIOS) toast(t('mic_private'), 8000);
+    else if (err && err.name === 'NotAllowedError' && isWebKitApple) toast(t('mic_denied_safari'), 7000);
+    else if (err && err.name === 'NotAllowedError' && isMacChrome) toast(t('mic_denied_chrome'), 7000);
     else toast(t('mic_denied'));
     return false;
   }
