@@ -1,0 +1,378 @@
+// UnityLink Studio · panel privado del estudio (proyectos, masters, links, candados, comentarios)
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (s) => (!isFinite(s) || s <= 0) ? '--:--' : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const mb = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${(b / 1e6).toFixed(1)} MB`;
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} } };
+const PART = 10 * 1024 * 1024;
+const FREE_BYTES = 10 * 1e9;
+
+const I18N = {
+  es: {
+    logout: 'Salir', login_a: 'Panel del', login_b: 'estudio.', password: 'Contraseña', enter: 'Entrar',
+    login_lead: 'Solo tú entras aquí. Tus clientes nunca ven esta página: cada uno recibe el link privado de su proyecto.',
+    bad_pw: 'Contraseña incorrecta.', no_pw: 'Falta configurar la contraseña del panel en Cloudflare (ADMIN_PASSWORD).',
+    studio_eyebrow: 'UNITYLINK STUDIO', projects: 'Proyectos', new_project: 'Nuevo proyecto', back: '← PROYECTOS',
+    album_name: 'Nombre del álbum o canción', artist: 'Artista', lock_new: 'Bloquear descargas (pago pendiente)', create: 'Crear proyecto',
+    change_cover: 'CAMBIAR PORTADA', private_link: 'Link privado del cliente', copy: 'Copiar', open: 'Abrir', new_link: 'Cambiar link',
+    tracklist: 'TRACKLIST', drop_a: 'Sube tus masters exportados',
+    drop_b: 'Arrastra aquí o toca para elegir · WAV, AIFF, FLAC, MP3, M4A · cada archivo se verifica bloque a bloque',
+    delete_project: 'Borrar proyecto', songs: 'canciones', song: 'canción', open_dl: 'descargas libres', locked_dl: 'descargas bloqueadas',
+    lock_all_on: '<b>Descargas bloqueadas</b> en todo el proyecto', lock_all_off: 'Descargas libres (puedes bloquear canción por canción)',
+    free: 'LIBRE', lockd: 'BLOQUEADA', by_project: 'BLOQUEADA (PROYECTO)', verified: 'VERIFICADO', comments: 'Comentarios', reply: 'Responder al cliente…',
+    send: 'Enviar', no_comments: 'Sin comentarios todavía.', copied: 'Link copiado. Envíalo a tu cliente.',
+    confirm_link: '¿Cambiar el link? El link anterior dejará de funcionar y tendrás que enviar el nuevo a tu cliente.',
+    confirm_del: '¿Borrar el proyecto completo con todas sus canciones y comentarios? No se puede deshacer.',
+    confirm_track: '¿Borrar esta canción y sus comentarios? No se puede deshacer.', saved: 'Guardado',
+    hashing: 'Preparando verificación…', uploading: 'Subiendo', checking: 'Verificando…', done: 'Subido y verificado', failed: 'Error',
+    retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
+    up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', leave: 'Hay subidas en curso. ¿Salir igual?',
+    cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.',
+  },
+  en: {
+    logout: 'Log out', login_a: 'Studio', login_b: 'panel.', password: 'Password', enter: 'Enter',
+    login_lead: 'Only you come in here. Your clients never see this page: each one gets the private link to their project.',
+    bad_pw: 'Wrong password.', no_pw: 'The panel password is not set in Cloudflare yet (ADMIN_PASSWORD).',
+    studio_eyebrow: 'UNITYLINK STUDIO', projects: 'Projects', new_project: 'New project', back: '← PROJECTS',
+    album_name: 'Album or song name', artist: 'Artist', lock_new: 'Lock downloads (payment pending)', create: 'Create project',
+    change_cover: 'CHANGE COVER', private_link: 'Client private link', copy: 'Copy', open: 'Open', new_link: 'Change link',
+    tracklist: 'TRACKLIST', drop_a: 'Upload your exported masters',
+    drop_b: 'Drop here or tap to choose · WAV, AIFF, FLAC, MP3, M4A · every file is verified block by block',
+    delete_project: 'Delete project', songs: 'songs', song: 'song', open_dl: 'downloads open', locked_dl: 'downloads locked',
+    lock_all_on: '<b>Downloads locked</b> for the whole project', lock_all_off: 'Downloads open (you can lock song by song)',
+    free: 'OPEN', lockd: 'LOCKED', by_project: 'LOCKED (PROJECT)', verified: 'VERIFIED', comments: 'Comments', reply: 'Reply to your client…',
+    send: 'Send', no_comments: 'No comments yet.', copied: 'Link copied. Send it to your client.',
+    confirm_link: 'Change the link? The old link will stop working and you will need to send the new one to your client.',
+    confirm_del: 'Delete the whole project with all its songs and comments? This cannot be undone.',
+    confirm_track: 'Delete this song and its comments? This cannot be undone.', saved: 'Saved',
+    hashing: 'Preparing verification…', uploading: 'Uploading', checking: 'Verifying…', done: 'Uploaded and verified', failed: 'Error',
+    retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
+    up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', leave: 'Uploads are in progress. Leave anyway?',
+    cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.',
+  },
+};
+let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
+const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
+
+const S = { projects: [], p: null, open: {}, uploading: 0 };
+const ICON = {
+  disc: '<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="#2ef2c9" stroke-width="8" stroke-linecap="round"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="m12 8-6 6 1.4 1.4 4.6-4.6 4.6 4.6L18 14z"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="m12 16 6-6-1.4-1.4-4.6 4.6-4.6-4.6L6 10z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 12H7z"/></svg>',
+  dl: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 4h2v9.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17zM5 18h14v2H5z"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v12H7l-3 3zm2 2v8.2l.2-.2H18V6z"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z"/></svg>',
+  unlock: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5h2a3 3 0 0 1 6 0v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5z"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
+};
+
+function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); $(id).classList.remove('hidden'); window.scrollTo(0, 0); }
+function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); }
+
+async function api(path, opts = {}) {
+  const headers = { 'x-ul': '1', ...(opts.headers || {}) };
+  let body = opts.body;
+  if (body && !(body instanceof Blob) && !(body instanceof ArrayBuffer) && typeof body !== 'string') { body = JSON.stringify(body); headers['content-type'] = 'application/json'; }
+  const r = await fetch(path, { ...opts, headers, body });
+  if (r.status === 401 && path.startsWith('/api/admin')) { show('#login'); throw new Error('unauthorized'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(data.error || r.status); e.data = data; e.status = r.status; throw e; }
+  return data;
+}
+
+function applyLanguage() {
+  document.documentElement.lang = LANG;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const s of document.querySelectorAll('#langBtn span')) s.classList.toggle('on', s.dataset.l === LANG);
+  if (!$('#list').classList.contains('hidden')) renderList();
+  if (S.p && !$('#project').classList.contains('hidden')) renderProject();
+}
+$('#langBtn').addEventListener('click', () => { LANG = LANG === 'es' ? 'en' : 'es'; store.set('ul_lang', LANG); applyLanguage(); });
+
+// ------------------------------------------------------------ acceso
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#loginErr').classList.add('hidden');
+  try {
+    await api('/api/login', { method: 'POST', body: { password: $('#pw').value } });
+    $('#pw').value = '';
+    $('#logout').classList.remove('hidden');
+    route();
+  } catch (err) {
+    $('#loginErr').textContent = err.status === 503 ? t('no_pw') : t('bad_pw');
+    $('#loginErr').classList.remove('hidden');
+  }
+});
+$('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); location.hash = ''; show('#login'); $('#logout').classList.add('hidden'); });
+
+// ------------------------------------------------------------ navegación
+function route() {
+  const h = location.hash;
+  const m = /^#\/p\/([A-Za-z0-9]+)/.exec(h);
+  if (m) return openProject(m[1]);
+  if (h === '#/new') { $('#createForm').reset(); show('#create'); $('#createForm').elements.title.focus(); return; }
+  loadList();
+}
+window.addEventListener('hashchange', route);
+for (const b of document.querySelectorAll('.back')) b.addEventListener('click', (e) => { e.preventDefault(); location.hash = '#/'; });
+window.addEventListener('beforeunload', (e) => { if (S.uploading > 0) { e.preventDefault(); e.returnValue = t('leave'); } });
+
+// ------------------------------------------------------------ lista
+async function loadList() {
+  S.projects = await api('/api/admin/projects');
+  renderList();
+  show('#list');
+}
+
+function coverHtml(p, cls = 'cover') {
+  return p.cover ? `<img class="${cls}" alt="" src="/media/admin/${p.id}/cover?v=${p.coverV}">` : `<div class="${cls}">${ICON.disc}</div>`;
+}
+
+function renderList() {
+  const used = S.projects.reduce((s, p) => s + p.size, 0);
+  $('#usage').textContent = `${mb(used)} ${t('usage')}`;
+  $('#grid').innerHTML = `<button class="newCard" id="newBtn" type="button">${ICON.plus}<span>${t('new_project')}</span></button>` +
+    S.projects.map((p) => `
+      <div class="pcard card" data-id="${p.id}">
+        ${coverHtml(p)}
+        <div class="tt ell">${esc(p.title)}</div>
+        <div class="sub ell">${esc(p.artist || '—')} · ${p.tracks} ${p.tracks === 1 ? t('song') : t('songs')}</div>
+        <span class="chip${p.locked || p.lockedTracks ? ' lock' : ''}">${p.locked ? t('locked_dl') : p.lockedTracks ? `${p.lockedTracks} ${t('lockd').toLowerCase()}` : t('open_dl')}</span>
+      </div>`).join('');
+  $('#newBtn').addEventListener('click', () => { location.hash = '#/new'; });
+  for (const c of document.querySelectorAll('.pcard')) c.addEventListener('click', () => { location.hash = `#/p/${c.dataset.id}`; });
+}
+
+$('#createForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const p = await api('/api/admin/projects', { method: 'POST', body: { title: f.elements.title.value, artist: f.elements.artist.value, locked: f.elements.locked.checked } });
+  location.hash = `#/p/${p.id}`;
+});
+
+// ------------------------------------------------------------ proyecto
+async function openProject(id) {
+  if (!S.p || S.p.id !== id) S.open = {};
+  S.p = await api(`/api/admin/projects/${id}`);
+  renderProject();
+  show('#project');
+}
+
+function link() { return `${location.origin}/p/${S.p.token}`; }
+
+function renderProject() {
+  const p = S.p;
+  $('#pTitle').textContent = p.title;
+  $('#pCover').outerHTML = p.cover ? `<img class="cover" id="pCover" alt="" src="/media/admin/${p.id}/cover?v=${p.coverV}">` : `<div class="cover" id="pCover">${ICON.disc}</div>`;
+  if (document.activeElement !== $('#fTitle')) $('#fTitle').value = p.title;
+  if (document.activeElement !== $('#fArtist')) $('#fArtist').value = p.artist || '';
+  $('#fLink').value = link();
+  $('#openLink').href = link();
+  $('#fLocked').checked = p.locked;
+  $('#lockLbl').innerHTML = p.locked ? t('lock_all_on') : t('lock_all_off');
+  const total = p.tracks.reduce((s, x) => s + (x.duration || 0), 0);
+  $('#pStats').textContent = `${p.tracks.length} ${p.tracks.length === 1 ? t('song') : t('songs')} · ${fmt(total)} · ${mb(p.tracks.reduce((s, x) => s + x.size, 0))}`;
+  renderTracks();
+}
+
+function renderTracks() {
+  const p = S.p;
+  const counts = p.commentCounts || {};
+  $('#tList').innerHTML = p.tracks.map((tr, i) => {
+    const eff = p.locked || tr.locked;
+    return `
+    <div class="atrk" data-id="${tr.id}">
+      <span class="n muted center" style="font-weight:600">${i + 1}</span>
+      <div class="grow">
+        <input class="title" value="${esc(tr.title)}" data-act="title" maxlength="160">
+        <div class="muted" style="font-size:12.5px;padding:0 10px">${esc(tr.format)} · ${fmt(tr.duration)} · ${mb(tr.size)} · <span class="ok">✓ ${t('verified')}</span></div>
+      </div>
+      <div class="tools">
+        <button class="btn small${eff ? '' : ' ghost'}" data-act="lock" type="button" ${p.locked ? 'disabled title="' + t('lock_all_on').replace(/<[^>]+>/g, '') + '"' : ''}
+          style="${eff ? 'color:var(--amber);border-color:var(--amber)' : 'color:var(--mint)'}">${eff ? ICON.lock.replace('<svg', '<svg width="14" height="14"') : ICON.unlock.replace('<svg', '<svg width="14" height="14"')} ${p.locked ? t('by_project') : tr.locked ? t('lockd') : t('free')}</button>
+        <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>${counts[tr.id] ? `<span class="chip" style="margin:0">${counts[tr.id]}</span>` : ''}
+        <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}" target="_blank" rel="noopener" title="${t('listen')}">${ICON.play}</a>
+        <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
+        <button class="iconBtn" data-act="up" type="button" title="${t('up')}" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button>
+        <button class="iconBtn" data-act="down" type="button" title="${t('down')}" ${i === p.tracks.length - 1 ? 'disabled' : ''}>${ICON.down}</button>
+        <button class="iconBtn danger" data-act="del" type="button" title="${t('del')}">${ICON.trash}</button>
+      </div>
+      ${S.open[tr.id] ? `<div class="comBox" data-com="${tr.id}"><div class="cmtList" data-empty="${t('no_comments')}"></div>
+        <form class="cmtForm"><input name="text" maxlength="1000" placeholder="${t('reply')}" autocomplete="off"><button class="btn primary small" type="submit">${t('send')}</button></form></div>` : ''}
+    </div>`;
+  }).join('');
+  for (const id of Object.keys(S.open)) loadComments(id);
+}
+
+async function patch(body, quiet) {
+  const p = await api(`/api/admin/projects/${S.p.id}`, { method: 'PATCH', body });
+  S.p = { ...p, commentCounts: S.p.commentCounts };
+  renderProject();
+  if (!quiet) toast(t('saved'));
+}
+
+$('#fTitle').addEventListener('change', (e) => patch({ title: e.target.value }));
+$('#fArtist').addEventListener('change', (e) => patch({ artist: e.target.value }));
+$('#fLocked').addEventListener('change', (e) => patch({ locked: e.target.checked }));
+$('#copyLink').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link()); } catch (_) { $('#fLink').select(); document.execCommand('copy'); } toast(t('copied')); });
+$('#newLink').addEventListener('click', async () => {
+  if (!confirm(t('confirm_link'))) return;
+  S.p = { ...(await api(`/api/admin/projects/${S.p.id}/token`, { method: 'POST' })), commentCounts: S.p.commentCounts };
+  renderProject();
+  toast(t('saved'));
+});
+$('#delProject').addEventListener('click', async () => {
+  if (!confirm(t('confirm_del'))) return;
+  await api(`/api/admin/projects/${S.p.id}`, { method: 'DELETE' });
+  S.p = null;
+  location.hash = '#/';
+});
+$('#coverFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size > 8 * 1024 * 1024) return toast(t('cover_err'));
+  const r = await api(`/api/admin/projects/${S.p.id}/cover`, { method: 'PUT', body: f, headers: { 'content-type': f.type } });
+  S.p.cover = true; S.p.coverV = r.coverV;
+  renderProject();
+  toast(t('saved'));
+});
+
+$('#tList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.tagName === 'INPUT') return;
+  const row = b.closest('.atrk');
+  const id = row.dataset.id;
+  const ids = S.p.tracks.map((x) => x.id);
+  const i = ids.indexOf(id);
+  const act = b.dataset.act;
+  if (act === 'lock') return patch({ tracks: { [id]: { locked: !S.p.tracks[i].locked } } });
+  if (act === 'up' && i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; return patch({ order: ids }, true); }
+  if (act === 'down' && i < ids.length - 1) { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; return patch({ order: ids }, true); }
+  if (act === 'chat') { if (S.open[id]) delete S.open[id]; else S.open[id] = true; return renderTracks(); }
+  if (act === 'del') {
+    if (!confirm(t('confirm_track'))) return;
+    S.p = { ...(await api(`/api/admin/projects/${S.p.id}/tracks/${id}`, { method: 'DELETE' })), commentCounts: S.p.commentCounts };
+    renderProject();
+  }
+});
+$('#tList').addEventListener('change', (e) => {
+  if (e.target.dataset.act !== 'title') return;
+  const id = e.target.closest('.atrk').dataset.id;
+  patch({ tracks: { [id]: { title: e.target.value } } });
+});
+$('#tList').addEventListener('keydown', (e) => { if (e.target.dataset.act === 'title' && e.key === 'Enter') e.target.blur(); });
+
+async function loadComments(trackId) {
+  const box = document.querySelector(`[data-com="${trackId}"] .cmtList`);
+  if (!box) return;
+  const list = await api(`/api/admin/projects/${S.p.id}/comments/${trackId}`);
+  box.innerHTML = list.map((c) => `
+    <div class="cm${c.role === 'studio' ? ' studio' : ''}"><span class="t">${c.pos != null ? fmt(c.pos) : '--:--'}</span>
+      <div><div class="who">${esc(c.from)}</div><div class="txt">${esc(c.text)}</div></div>
+      <button class="x" type="button" data-cdel="${c.id}" aria-label="${t('del')}">×</button></div>`).join('');
+}
+$('#tList').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const box = e.target.closest('[data-com]');
+  const text = e.target.elements.text.value.trim();
+  if (!text) return;
+  await api(`/api/admin/projects/${S.p.id}/comments/${box.dataset.com}`, { method: 'POST', body: { text } });
+  e.target.elements.text.value = '';
+  loadComments(box.dataset.com);
+});
+$('#tList').addEventListener('click', async (e) => {
+  const x = e.target.closest('[data-cdel]');
+  if (!x) return;
+  const tid = x.closest('[data-com]').dataset.com;
+  await api(`/api/admin/projects/${S.p.id}/comments/${tid}/${x.dataset.cdel}`, { method: 'DELETE' });
+  loadComments(tid);
+});
+
+// ------------------------------------------------------------ subida verificada
+const drop = $('#drop');
+$('#files').addEventListener('change', (e) => { queue([...e.target.files]); e.target.value = ''; });
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); queue([...e.dataTransfer.files]); });
+
+let chain = Promise.resolve();
+function queue(files) { for (const f of files) chain = chain.then(() => upload(f, S.p.id)).catch(() => {}); }
+
+function probeDuration(file) {
+  return new Promise((res) => {
+    const a = new Audio();
+    const url = URL.createObjectURL(file);
+    const done = (d) => { URL.revokeObjectURL(url); res(isFinite(d) ? d : 0); };
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => done(a.duration);
+    a.onerror = () => done(0);
+    setTimeout(() => done(0), 8000);
+    a.src = url;
+  });
+}
+
+const hexOf = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+
+async function upload(file, projectId) {
+  const el = document.createElement('div');
+  el.className = 'upi';
+  el.innerHTML = `<div class="row"><span class="grow ell">${esc(file.name)}</span><span class="st muted">${t('hashing')}</span></div><div class="pb"><div></div></div>`;
+  $('#uploads').prepend(el);
+  const st = el.querySelector('.st');
+  const bar = el.querySelector('.pb div');
+  S.uploading++;
+  try {
+    if (!/\.(wav|wave|aif|aiff|flac|mp3|m4a|aac|ogg|opus)$/i.test(file.name)) throw new Error(t('bad_type'));
+    const parts = Math.max(1, Math.ceil(file.size / PART));
+    const hashes = [];
+    for (let n = 0; n < parts; n++) {
+      hashes.push(hexOf(await crypto.subtle.digest('SHA-256', await file.slice(n * PART, Math.min(file.size, (n + 1) * PART)).arrayBuffer())));
+      bar.style.width = `${((n + 1) / parts) * 10}%`;
+    }
+    const duration = await probeDuration(file);
+    const start = await api(`/api/admin/projects/${projectId}/uploads`, { method: 'POST',
+      body: { filename: file.name, size: file.size, partHashes: hashes, duration, title: file.name.replace(/\.[^.]+$/, '') } });
+    for (let n = 1; n <= parts; n++) {
+      const blob = file.slice((n - 1) * PART, Math.min(file.size, n * PART));
+      let ok = false;
+      for (let attempt = 1; attempt <= 4 && !ok; attempt++) {
+        st.textContent = `${t('uploading')} ${Math.round(((n - 1) / parts) * 100)}%${attempt > 1 ? ' · ' + t('retry') : ''}`;
+        try {
+          await api(`/api/admin/uploads/${start.trackId}/${n}`, { method: 'PUT', body: blob, headers: { 'content-type': 'application/octet-stream' } });
+          ok = true;
+        } catch (err) {
+          if (err.data && err.data.error === 'hash_mismatch') st.textContent = t('mismatch');
+          if (attempt === 4) { await api(`/api/admin/uploads/${start.trackId}`, { method: 'DELETE' }).catch(() => {}); throw err; }
+          await new Promise((r) => setTimeout(r, 1200 * attempt));
+        }
+      }
+      bar.style.width = `${10 + (n / parts) * 85}%`;
+    }
+    st.textContent = t('checking');
+    await api(`/api/admin/uploads/${start.trackId}/complete`, { method: 'POST' });
+    bar.style.width = '100%';
+    st.textContent = `✓ ${t('done')}`;
+    st.className = 'st ok';
+    if (S.p && S.p.id === projectId) await openProject(projectId);
+  } catch (err) {
+    el.classList.add('err');
+    st.textContent = `${t('failed')}: ${err.message}`;
+  } finally {
+    S.uploading--;
+  }
+}
+
+// ------------------------------------------------------------ inicio
+(async function boot() {
+  applyLanguage();
+  try {
+    const me = await (await fetch('/api/me')).json();
+    if (!me.admin) { show('#login'); if (!me.configured) { $('#loginErr').textContent = t('no_pw'); $('#loginErr').classList.remove('hidden'); } return; }
+    $('#logout').classList.remove('hidden');
+    route();
+  } catch (_) { show('#login'); }
+})();

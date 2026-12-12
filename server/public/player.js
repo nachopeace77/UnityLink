@@ -213,6 +213,24 @@ function ensureOpus() {
   return UL.decoderLoading;
 }
 
+// 'UM' = varios paquetes agrupados (cada uno precedido por su largo u16); 'UL' = uno solo
+function onBinary(ab) {
+  const u = new Uint8Array(ab);
+  if (u.length >= 4 && u[0] === 0x55 && u[1] === 0x4d) {
+    const dv = new DataView(ab);
+    let off = 4;
+    for (let i = 0; i < u[2] && off + 2 <= u.length; i++) {
+      const len = dv.getUint16(off, true);
+      off += 2;
+      if (off + len > u.length) break;
+      onPacket(ab.slice(off, off + len));
+      off += len;
+    }
+    return;
+  }
+  onPacket(ab);
+}
+
 function onPacket(ab) {
   const u = new Uint8Array(ab);
   if (u.length < 20 || u[0] !== 0x55 || u[1] !== 0x4c || !UL.ctx) return;
@@ -309,7 +327,7 @@ function currentPosition() {
 // ------------------------------------------------------------------ Red
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  const ws = new WebSocket(`${proto}://${location.host}/ws?room=${encodeURIComponent(UL.room)}`);
   ws.binaryType = 'arraybuffer';
   UL.ws = ws;
   let pingTimer = null;
@@ -320,7 +338,7 @@ function connect() {
   };
 
   ws.onmessage = (e) => {
-    if (typeof e.data !== 'string') return onPacket(e.data);
+    if (typeof e.data !== 'string') return onBinary(e.data);
     let m; try { m = JSON.parse(e.data); } catch (_) { return; }
     handle(m);
   };

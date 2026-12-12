@@ -1,0 +1,224 @@
+// UnityLink Proyectos · página privada del cliente (un álbum por link)
+const $ = (s) => document.querySelector(s);
+const fmt = (s) => (!isFinite(s) || s < 0) ? '--:--' : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} } };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const I18N = {
+  es: {
+    nf_a: 'Este link', nf_b: 'no está disponible.', nf_lead: 'Puede que el estudio haya cambiado o borrado el proyecto. Pídele un link nuevo a tu ingeniero.',
+    private: 'PROYECTO PRIVADO', play_all: 'Reproducir', songs: 'canciones', song: 'canción',
+    notes_title: 'COMENTARIOS PARA EL ESTUDIO', notes_on: 'Sobre', notes_sub: 'cada comentario queda marcado en el minuto exacto.',
+    chat_ph: 'Ej. sube un poco la voz en el coro', name_ph: 'Tu nombre', send: 'Enviar', studio: 'Estudio',
+    empty: 'Aún no hay comentarios en esta canción. Escribe lo que quieras cambiar: queda marcado en el minuto exacto.',
+    lock_title: 'Descarga deshabilitada', lock_text: 'La descarga de este material está deshabilitada hasta completar el pago del proyecto. Puedes seguir escuchándolo aquí.',
+    ok: 'Entendido', download: 'Descargar', locked: 'Descarga bloqueada', need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
+    err: 'No se pudo enviar. Revisa tu conexión.', play_err: 'Este navegador no puede reproducir este formato.',
+  },
+  en: {
+    nf_a: 'This link', nf_b: 'is not available.', nf_lead: 'The studio may have changed or removed the project. Ask your engineer for a new link.',
+    private: 'PRIVATE PROJECT', play_all: 'Play', songs: 'songs', song: 'song',
+    notes_title: 'NOTES FOR THE STUDIO', notes_on: 'On', notes_sub: 'every comment is stamped with the exact time.',
+    chat_ph: 'e.g. bring the vocal up a little in the chorus', name_ph: 'Your name', send: 'Send', studio: 'Studio',
+    empty: 'No comments on this song yet. Write what you would like changed: it is stamped with the exact time.',
+    lock_title: 'Download disabled', lock_text: 'Downloading this material is disabled until the project is paid in full. You can keep listening here.',
+    ok: 'Got it', download: 'Download', locked: 'Download locked', need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
+    err: 'Could not send. Check your connection.', play_err: 'This browser cannot play this format.',
+  },
+};
+let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
+const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
+
+const token = (location.pathname.match(/\/p\/([A-Za-z0-9]{16,40})/) || [])[1];
+const audio = $('#audio');
+const S = { album: null, idx: -1, comments: [], durations: {} };
+
+const ICON = {
+  play: '<path d="M8 5v14l11-7z" fill="currentColor"/>',
+  pause: '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>',
+  dl: '<path fill="currentColor" d="M11 4h2v9.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17zM5 18h14v2H5z"/>',
+  lock: '<path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z"/>',
+  disc: '<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="#2ef2c9" stroke-width="8" stroke-linecap="round"/></svg>',
+};
+
+function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); $(id).classList.remove('hidden'); }
+function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); }
+
+function applyLanguage() {
+  document.documentElement.lang = LANG;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
+  for (const s of document.querySelectorAll('#langBtn span')) s.classList.toggle('on', s.dataset.l === LANG);
+  $('#cmtList').dataset.empty = t('empty');
+  if (S.album) { renderMeta(); renderTracks(); renderComments(); }
+}
+$('#langBtn').addEventListener('click', () => { LANG = LANG === 'es' ? 'en' : 'es'; store.set('ul_lang', LANG); applyLanguage(); });
+
+function dur(tr) { return S.durations[tr.id] || tr.duration || 0; }
+
+function renderMeta() {
+  const a = S.album;
+  const total = a.tracks.reduce((s, x) => s + dur(x), 0);
+  $('#meta').textContent = `${a.tracks.length} ${a.tracks.length === 1 ? t('song') : t('songs')}${total ? ' · ' + fmt(total) : ''}`;
+}
+
+function renderTracks() {
+  const ol = $('#tracks');
+  ol.innerHTML = S.album.tracks.map((tr, i) => `
+    <li class="trk${i === S.idx ? ' on' : ''}" data-i="${i}">
+      <span class="n">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="16" height="16">' + ICON.pause + '</svg>' : tr.n}</span>
+      <div class="grow"><div class="tt ell">${esc(tr.title)}</div><div class="sub">${esc(tr.format || '')}</div></div>
+      <span class="dur">${dur(tr) ? fmt(dur(tr)) : ''}</span>
+      <button class="iconBtn${tr.locked ? ' locked' : ''}" data-dl="${i}" type="button" title="${tr.locked ? t('locked') : t('download')}" aria-label="${tr.locked ? t('locked') : t('download')}">
+        <svg viewBox="0 0 24 24">${tr.locked ? ICON.lock : ICON.dl}</svg></button>
+    </li>`).join('');
+}
+
+function setPlayIcon() { $('#playIco').innerHTML = audio.paused ? ICON.play : ICON.pause; renderTracks(); }
+
+function select(i, autoplay) {
+  const a = S.album;
+  if (!a || !a.tracks[i]) return;
+  if (i !== S.idx) {
+    S.idx = i;
+    audio.src = `/media/p/${token}/${a.tracks[i].id}`;
+    $('#nowTitle').textContent = `${a.tracks[i].n}. ${a.tracks[i].title}`;
+    $('#cmtTrack').textContent = a.tracks[i].title;
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: a.tracks[i].title, artist: a.artist || '', album: a.title,
+          artwork: a.cover ? [{ src: `/media/p/${token}/cover?v=${a.coverV}`, sizes: '512x512' }] : [] });
+      } catch (_) {}
+    }
+    loadComments();
+  }
+  if (autoplay) audio.play().catch(() => {});
+  renderTracks();
+}
+
+$('#tracks').addEventListener('click', (e) => {
+  const dl = e.target.closest('[data-dl]');
+  if (dl) {
+    const tr = S.album.tracks[Number(dl.dataset.dl)];
+    if (tr.locked) { $('#lockModal').classList.remove('hidden'); return; }
+    location.href = `/media/p/${token}/${tr.id}?download=1`;
+    return;
+  }
+  const li = e.target.closest('.trk');
+  if (!li) return;
+  const i = Number(li.dataset.i);
+  if (i === S.idx) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); } else select(i, true);
+});
+$('#lockOk').addEventListener('click', () => $('#lockModal').classList.add('hidden'));
+$('#lockModal').addEventListener('click', (e) => { if (e.target.id === 'lockModal') $('#lockModal').classList.add('hidden'); });
+
+$('#playAll').addEventListener('click', () => select(S.idx < 0 ? 0 : S.idx, true));
+$('#playBtn').addEventListener('click', () => { if (S.idx < 0) return select(0, true); audio.paused ? audio.play().catch(() => {}) : audio.pause(); });
+$('#prev').addEventListener('click', () => { if (audio.currentTime > 3) audio.currentTime = 0; else select(Math.max(0, S.idx - 1), true); });
+$('#next').addEventListener('click', () => select(Math.min(S.album.tracks.length - 1, S.idx + 1), true));
+
+audio.addEventListener('play', setPlayIcon);
+audio.addEventListener('pause', setPlayIcon);
+audio.addEventListener('ended', () => { if (S.idx < S.album.tracks.length - 1) select(S.idx + 1, true); else setPlayIcon(); });
+audio.addEventListener('error', () => { if (audio.src) toast(t('play_err')); });
+audio.addEventListener('loadedmetadata', () => {
+  const tr = S.album.tracks[S.idx];
+  if (tr && isFinite(audio.duration)) { S.durations[tr.id] = audio.duration; renderMeta(); renderTracks(); renderPins(); }
+});
+audio.addEventListener('timeupdate', () => {
+  const d = audio.duration || dur(S.album.tracks[S.idx] || {});
+  $('#cur').textContent = fmt(audio.currentTime);
+  $('#dur').textContent = fmt(d);
+  $('#stamp').textContent = fmt(audio.currentTime);
+  $('#fill').style.width = d ? `${(audio.currentTime / d) * 100}%` : '0';
+});
+
+// Barra de posición (ratón y dedo)
+{
+  const seek = $('#seek');
+  const go = (e) => {
+    const r = seek.getBoundingClientRect();
+    const d = audio.duration;
+    if (!d) return;
+    audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d;
+  };
+  seek.addEventListener('pointerdown', (e) => { if (S.idx < 0) return; seek.setPointerCapture(e.pointerId); go(e); seek.onpointermove = go; });
+  seek.addEventListener('pointerup', () => { seek.onpointermove = null; });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); $('#playBtn').click(); }
+});
+
+// Comentarios
+async function loadComments() {
+  const tr = S.album.tracks[S.idx];
+  S.comments = [];
+  renderComments();
+  try {
+    const r = await fetch(`/api/p/${token}/comments/${tr.id}`);
+    if (r.ok && S.album.tracks[S.idx] === tr) { S.comments = await r.json(); renderComments(); }
+  } catch (_) {}
+}
+
+function renderPins() {
+  const d = audio.duration;
+  $('#pins').innerHTML = d ? S.comments.filter((c) => c.pos != null).map((c) => `<span class="pin" style="left:${Math.min(100, (c.pos / d) * 100)}%"></span>`).join('') : '';
+}
+
+function renderComments() {
+  const list = $('#cmtList');
+  list.innerHTML = S.comments.map((c) => `
+    <div class="cm${c.role === 'studio' ? ' studio' : ''}">
+      <button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>
+      <div><div class="who">${esc(c.role === 'studio' ? t('studio') : c.from)}</div><div class="txt">${esc(c.text)}</div></div>
+    </div>`).join('');
+  list.scrollTop = list.scrollHeight;
+  renderPins();
+}
+$('#cmtList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pos]');
+  if (b && b.dataset.pos !== '') { audio.currentTime = Number(b.dataset.pos); audio.play().catch(() => {}); }
+});
+
+$('#cmtForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const text = f.elements.text.value.trim();
+  const name = f.elements.who.value.trim();
+  if (!text) return;
+  if (!name) { toast(t('need_name')); f.elements.who.focus(); return; }
+  if (S.idx < 0) select(0, false);
+  store.set('ul_name', name);
+  const tr = S.album.tracks[S.idx];
+  try {
+    const r = await fetch(`/api/p/${token}/comments/${tr.id}`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text, name, pos: audio.currentTime || 0 }) });
+    if (!r.ok) throw new Error();
+    S.comments.push(await r.json());
+    renderComments();
+    f.elements.text.value = '';
+    toast(t('sent'));
+  } catch (_) { toast(t('err')); }
+});
+
+async function boot() {
+  applyLanguage();
+  $('#cmtForm').elements.who.value = store.get('ul_name') || '';
+  if (!token) return show('#missing');
+  try {
+    const r = await fetch(`/api/p/${token}`);
+    if (!r.ok) return show('#missing');
+    S.album = await r.json();
+  } catch (_) { return show('#missing'); }
+  const a = S.album;
+  document.title = `${a.title}${a.artist ? ' · ' + a.artist : ''} · UnityLink`;
+  $('#title').textContent = a.title;
+  $('#artist').textContent = a.artist || '';
+  $('#cover').innerHTML = a.cover ? `<img class="cover" alt="" src="/media/p/${token}/cover?v=${a.coverV}">` : ICON.disc;
+  renderMeta();
+  renderTracks();
+  show('#album');
+  if (a.tracks.length) select(0, false);
+}
+boot();
