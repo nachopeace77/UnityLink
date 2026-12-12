@@ -1,0 +1,38 @@
+{
+  "name": "unitylink-studio-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "UnityLink Studio — app de escritorio (Windows/Mac) que abre tu panel en una ventana propia, con notificaciones cuando un cliente comenta o aprueba una versión.",
+  "author": "Peace Audio Labs",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64",
+    "dist:mac": "electron-builder --mac --universal"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "sharp": "^0.33.5"
+  },
+  "build": {
+    "appId": "com.peaceaudiolabs.unitylinkstudio",
+    "productName": "UnityLink Studio",
+    "files": ["main.js", "setup.html", "setup-preload.js", "notifier.js", "package.json"],
+    "directories": { "buildResources": "build" },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["universal"] }],
+      "icon": "build/icon.png",
+      "category": "public.app-category.music"
+    }
+  }
+}

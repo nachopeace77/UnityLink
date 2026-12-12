@@ -83,6 +83,11 @@ async function adminApi(request, env, seg) {
   const s = studio(env);
   const m = request.method;
 
+  if (seg[0] === 'notifications' && seg.length === 1 && m === 'GET') {
+    const since = Number(new URL(request.url).searchParams.get('since')) || 0;
+    return json(await s.recentActivity(since));
+  }
+
   if (seg[0] === 'projects' && seg.length === 1) {
     if (m === 'GET') return json(await s.listProjects());
     if (m === 'POST') return json(await s.createProject(await readJson(request)), 201);

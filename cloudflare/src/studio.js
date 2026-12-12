@@ -149,6 +149,7 @@ export class Studio extends DurableObject {
     const t = p.tracks.find((x) => x.id === trackId);
     if (!t) return null;
     t.approved = !!approved;
+    t.approvedAt = Date.now();
     p.updatedAt = Date.now();
     await this.s.put('proj:' + p.id, p);
     return this.publicView(p);
@@ -219,6 +220,47 @@ export class Studio extends DurableObject {
     const out = {};
     for (const [k, v] of map) out[k.split(':')[2]] = v.length;
     return out;
+  }
+
+  // ------------------------------------------------------------ actividad reciente (para la app de escritorio)
+  // Junta, de todos los proyectos: comentarios del cliente y versiones que el
+  // cliente marcó como aprobadas, desde una marca de tiempo dada. Pensado para
+  // que la app de escritorio avise con una notificación cuando hay algo nuevo.
+  async recentActivity(sinceTs) {
+    const since = Number(sinceTs) || 0;
+    const projMap = await this.s.list({ prefix: 'proj:' });
+    const projects = [...projMap.values()].filter((p) => p.id); // descarta entradas 'tok:' si las hubiera
+    const byId = new Map(projects.map((p) => [p.id, p]));
+    const events = [];
+
+    for (const p of projects) {
+      for (const t of p.tracks) {
+        if (t.approved && t.approvedAt && t.approvedAt > since) {
+          events.push({ type: 'approved', ts: t.approvedAt, projectId: p.id, projectTitle: p.title, trackId: t.id, trackTitle: t.title });
+        }
+      }
+    }
+
+    const cmtMap = await this.s.list({ prefix: 'cmt:' });
+    for (const [key, list] of cmtMap) {
+      const parts = key.split(':');
+      const projectId = parts[1];
+      const trackId = parts[2];
+      const p = byId.get(projectId);
+      if (!p) continue;
+      const track = p.tracks.find((x) => x.id === trackId);
+      for (const c of list) {
+        if (c.role !== 'studio' && c.ts > since) {
+          events.push({
+            type: 'comment', ts: c.ts, projectId, projectTitle: p.title, trackId,
+            trackTitle: track ? track.title : '', from: c.from, text: c.text,
+          });
+        }
+      }
+    }
+
+    events.sort((a, b) => b.ts - a.ts);
+    return events.slice(0, 30);
   }
 
   // ------------------------------------------------------------ subida verificada de masters
