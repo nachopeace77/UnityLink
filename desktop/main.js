@@ -10,6 +10,14 @@ const path = require('path');
 const fs = require('fs');
 
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json');
+const DEBUG_LOG_PATH = path.join(app.getPath('userData'), 'debug.log');
+
+function debugLog(label, extra) {
+  try {
+    const line = `[${new Date().toISOString()}] ${label}${extra !== undefined ? ' ' + JSON.stringify(extra) : ''}\n`;
+    fs.appendFileSync(DEBUG_LOG_PATH, line);
+  } catch (_) { /* nunca romper por el log */ }
+}
 
 function loadConfig() {
   try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch (_) { return {}; }
@@ -18,7 +26,7 @@ function saveConfig(cfg) {
   try {
     fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
     fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2));
-  } catch (_) {}
+  } catch (e) { debugLog('saveConfig:error', String((e && e.stack) || e)); }
 }
 
 let config = loadConfig();
@@ -26,6 +34,8 @@ let mainWin = null;
 let setupWin = null;
 const NOTIFIER_SRC = fs.readFileSync(path.join(__dirname, 'notifier.js'), 'utf8');
 const UPDATER_UI_SRC = fs.readFileSync(path.join(__dirname, 'updater-ui.js'), 'utf8');
+
+debugLog('app:boot', { version: app.getVersion(), electron: process.versions.electron, node: process.versions.node, platform: process.platform });
 
 // ---------------------------------------------------------------- actualizacion automatica
 // autoDownload en false: primero avisamos dentro del programa y el usuario
@@ -112,44 +122,65 @@ function openSetup(fromMenu) {
 }
 
 function createMainWindow(url) {
-  if (mainWin) { mainWin.loadURL(url); mainWin.focus(); return; }
-  mainWin = new BrowserWindow({
-    width: 1320, height: 880, minWidth: 860, minHeight: 600,
-    backgroundColor: '#07090f', title: 'UnityLink Studio', autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'main-preload.js'),
-      contextIsolation: true, nodeIntegration: false, sandbox: true,
-    },
-  });
+  debugLog('createMainWindow:start', { url, hadExisting: !!mainWin });
+  if (mainWin) { mainWin.loadURL(url); mainWin.focus(); debugLog('createMainWindow:reused'); return; }
+  try {
+    mainWin = new BrowserWindow({
+      width: 1320, height: 880, minWidth: 860, minHeight: 600,
+      backgroundColor: '#07090f', title: 'UnityLink Studio', autoHideMenuBar: true,
+      webPreferences: {
+        preload: path.join(__dirname, 'main-preload.js'),
+        contextIsolation: true, nodeIntegration: false, sandbox: true,
+      },
+    });
+    debugLog('createMainWindow:browserwindow-created');
+  } catch (e) {
+    debugLog('createMainWindow:error', String((e && e.stack) || e));
+    throw e;
+  }
   mainWin.on('closed', () => { mainWin = null; });
   mainWin.webContents.setWindowOpenHandler(({ url: u }) => { shell.openExternal(u); return { action: 'deny' }; });
   mainWin.webContents.on('did-finish-load', () => {
+    debugLog('createMainWindow:did-finish-load');
     mainWin.webContents.executeJavaScript(NOTIFIER_SRC).catch(() => {});
     mainWin.webContents.executeJavaScript(UPDATER_UI_SRC).catch(() => {});
   });
   mainWin.webContents.on('did-fail-load', (_e, code, desc) => {
+    debugLog('createMainWindow:did-fail-load', { code, desc });
     if (code !== -3) mainWin.webContents.loadURL(
       `data:text/html,<body style="font-family:sans-serif;background:#07090f;color:#e8ecf5;padding:40px">` +
       `<h2>No se pudo abrir el panel</h2><p>${desc} — revisa tu conexión o la dirección configurada.</p></body>`
     );
   });
-  mainWin.loadURL(url);
+  try {
+    mainWin.loadURL(url);
+    debugLog('createMainWindow:loadURL-called');
+  } catch (e) {
+    debugLog('createMainWindow:loadURL-error', String((e && e.stack) || e));
+  }
+  debugLog('createMainWindow:done');
 }
 
 ipcMain.handle('ul:saveUrl', (_e, url) => {
+  debugLog('ul:saveUrl:received', { url });
   try {
     const u = new URL(url);
     config.studioUrl = u.toString();
+    debugLog('ul:saveUrl:validated', { studioUrl: config.studioUrl });
     saveConfig(config);
-    if (setupWin) { setupWin.close(); }
+    debugLog('ul:saveUrl:config-saved');
+    if (setupWin) { setupWin.close(); debugLog('ul:saveUrl:setup-closed'); }
     createMainWindow(config.studioUrl);
+    debugLog('ul:saveUrl:returning-ok');
     return { ok: true };
-  } catch (_) {
+  } catch (e) {
+    debugLog('ul:saveUrl:error', String((e && e.stack) || e));
     return { error: 'Dirección inválida' };
   }
 });
 
 app.whenReady().then(() => {
+  debugLog('app:whenReady', { studioUrl: config.studioUrl || null });
   buildMenu();
   if (config.studioUrl) createMainWindow(config.studioUrl);
   else openSetup(false);
