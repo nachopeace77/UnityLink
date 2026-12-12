@@ -1,9 +1,13 @@
 name: Build UnityLink Studio (desktop)
 
-# Manual a propósito: esta app se compila solo cuando se dispara a mano
-# (Actions → Build UnityLink Studio (desktop) → Run workflow), nunca con cada push.
+# Se compila a mano (Actions -> Run workflow) o al publicar una etiqueta de
+# version (v*) -- esto ultimo tambien sube el instalador a esa misma version
+# en GitHub Releases, con el mismo nombre de archivo siempre, para que el
+# link /releases/latest/download/... nunca cambie aunque haya una version nueva.
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: write
@@ -34,7 +38,7 @@ jobs:
         working-directory: desktop
         run: npm install
 
-      - name: Generar ícono (desde el SVG de la marca)
+      - name: Generar icono (desde el SVG de la marca)
         working-directory: desktop
         run: node -e "require('sharp')('../server/public/icon.svg',{density:384}).resize(1024,1024).png().toFile('build/icon.png').then(()=>console.log('ok'))"
 
@@ -50,3 +54,11 @@ jobs:
             desktop/dist/*.exe
             desktop/dist/*.dmg
           if-no-files-found: error
+
+      - name: Publicar release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/dist/*.exe
+            desktop/dist/*.dmg
