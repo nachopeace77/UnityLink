@@ -153,6 +153,20 @@ void StreamEngine::sendChat (const juce::String& text)
     pendingChats.add (text.trim().substring (0, 500));
 }
 
+juce::String StreamEngine::connectUrl (const juce::String& serverUrl, const juce::String& room)
+{
+    // La sala va en la dirección (?room=) para que el servidor la enrute antes del saludo
+    const auto ep = WebSocketClient::parse (serverUrl);
+    if (! ep.valid) return serverUrl;
+
+    juce::String url = ep.secure ? "wss://" : "ws://";
+    url << ep.host;
+    if ((ep.secure && ep.port != 443) || (! ep.secure && ep.port != 80))
+        url << ":" << ep.port;
+    url << ep.path << (ep.path.containsChar ('?') ? "&" : "?") << "room=" << juce::URL::addEscapeChars (room, true);
+    return url;
+}
+
 juce::String StreamEngine::makeListenerUrl (const juce::String& serverUrl, const juce::String& room)
 {
     const auto ep = WebSocketClient::parse (serverUrl);
@@ -186,10 +200,11 @@ void StreamEngine::run()
 
         setStatus (Status::Connecting, T ("Conectando con ", "Connecting to ") + ep.host + juce::String::fromUTF8 ("…"));
 
-        auto ws = WebSocketClient::create (s.serverUrl);
+        const auto url = connectUrl (s.serverUrl, s.room);
+        auto ws = WebSocketClient::create (url);
         juce::String error;
 
-        if (ws == nullptr || ! ws->connect (s.serverUrl, error))
+        if (ws == nullptr || ! ws->connect (url, error))
         {
             setStatus (Status::Error, error.isNotEmpty() ? error : T ("No se pudo conectar", "Could not connect"));
             wait (2500);
@@ -420,6 +435,8 @@ void StreamEngine::resetCodec (int q)
     }
 
     inL.clear(); inR.clear(); outL.clear(); outR.clear();
+    batch.clear();
+    batchCount = 0;
     interpL.reset();
     interpR.reset();
 }
@@ -443,11 +460,35 @@ bool StreamEngine::sendPacket (WebSocketClient& ws, int codec, int frameSamples,
     h.positionMs = transportKnown.load() ? (int32_t) std::llround (transportPos.load() * 1000.0) : -1;
     h.seq = seq++;
 
-    packet.resize ((size_t) kHeaderSize + size);
-    h.write (packet.data());
-    std::memcpy (packet.data() + kHeaderSize, payload, size);
-    bytesWindow += packet.size();
-    return ws.sendBinary (packet.data(), packet.size());
+    // Se agrupan kBatch paquetes en un mensaje 'UM' (menos mensajes = menos costo en el servidor)
+    const size_t len = (size_t) kHeaderSize + size;
+    if (batch.empty())
+    {
+        batch.reserve (4 + kBatch * (2 + len));
+        batch.insert (batch.end(), { (uint8_t) 'U', (uint8_t) 'M', 0, 0 });
+    }
+
+    const size_t at = batch.size();
+    batch.resize (at + 2 + len);
+    batch[at] = (uint8_t) len;
+    batch[at + 1] = (uint8_t) (len >> 8);
+    h.write (batch.data() + at + 2);
+    std::memcpy (batch.data() + at + 2 + kHeaderSize, payload, size);
+
+    if (++batchCount >= kBatch)
+        return flushBatch (ws);
+    return true;
+}
+
+bool StreamEngine::flushBatch (WebSocketClient& ws)
+{
+    if (batchCount == 0) { batch.clear(); return true; }
+    batch[2] = (uint8_t) batchCount;
+    bytesWindow += batch.size();
+    const bool ok = ws.sendBinary (batch.data(), batch.size());
+    batch.clear();
+    batchCount = 0;
+    return ok;
 }
 
 bool StreamEngine::processAudio (WebSocketClient& ws)
@@ -457,6 +498,7 @@ bool StreamEngine::processAudio (WebSocketClient& ws)
 
     if (q != currentQuality || std::abs (srcRate - currentRate) > 0.5)
     {
+        if (! flushBatch (ws)) return false;
         currentQuality = q;
         currentRate = srcRate;
         resetCodec (q);

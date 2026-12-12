@@ -80,6 +80,8 @@ private:
     void handleTalkbackPacket (const juce::MemoryBlock& data);
     bool processAudio (WebSocketClient&);
     bool sendPacket (WebSocketClient&, int codec, int frameSamples, uint32_t rate, const void* payload, size_t size);
+    bool flushBatch (WebSocketClient&);
+    static juce::String connectUrl (const juce::String& serverUrl, const juce::String& room);
     juce::String formatJson() const;
     void resetCodec (int q);
     void destroyEncoder();
@@ -99,7 +101,9 @@ private:
     OpusEncoder* encoder = nullptr;
     juce::LagrangeInterpolator interpL, interpR;
     std::vector<float> inL, inR, outL, outR, tmpL, tmpR, interleaved;
-    std::vector<uint8_t> packet, pcm;
+    std::vector<uint8_t> packet, pcm, batch;
+    int batchCount = 0;
+    static constexpr int kBatch = 4; // 4 paquetes de 10 ms por mensaje = 40 ms
     uint8_t opusBuffer[4000];
     int currentQuality = -1;
     double currentRate = 0.0;

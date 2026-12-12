@@ -8,6 +8,9 @@
 //  4  canales        5  flags (bit0 = DAW reproduciendo)  6-7  muestras por canal
 //  8-11  sample rate              12-15  posición del DAW en ms (int32, -1 = desconocida)
 //  16-19 número de secuencia      20...  payload (Opus o PCM entrelazado)
+//
+// Agrupado (v1.2): 'U' 'M' cantidad 0, y luego por cada paquete: largo u16 + paquete 'UL' completo.
+// El plugin envía 4 paquetes de 10 ms por mensaje (40 ms).
 namespace unitylink
 {
 enum class Codec : uint8_t
