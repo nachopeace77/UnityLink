@@ -42,6 +42,14 @@ jobs:
         with:
           node-version: 22
 
+      - name: Determinar versión
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then VER="1.1.1"; fi
+          echo "UNITYLINK_VERSION=${VER}" >> "${GITHUB_ENV}"
+          echo "Version resuelta: ${VER}"
+
       - name: Dependencias Linux
         if: runner.os == 'Linux'
         run: |
@@ -107,7 +115,7 @@ jobs:
             codesign --force --deep --sign - "$b"
           done
           mkdir -p dist/component
-          pkgbuild --root dist/pkgroot --identifier com.peaceaudiolabs.unitylink --version 1.1.0 --install-location / dist/component/UnityLink-component.pkg
+          pkgbuild --root dist/pkgroot --identifier com.peaceaudiolabs.unitylink --version "${UNITYLINK_VERSION}" --install-location / dist/component/UnityLink-component.pkg
           productbuild --distribution installer/mac/Distribution.xml --package-path dist/component --resources installer/mac/resources dist/UnityLink-macOS-Installer.pkg || cp dist/component/UnityLink-component.pkg dist/UnityLink-macOS-Installer.pkg
           (cd dist/pkgroot/Library/Audio/Plug-Ins && ditto -c -k --keepParent VST3/UnityLink.vst3 ../../../../UnityLink-macOS-VST3.zip && ditto -c -k --keepParent Components/UnityLink.component ../../../../UnityLink-macOS-AU.zip)
           rm -rf dist/pkgroot
@@ -121,6 +129,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Compress-Archive -Path "$A/VST3/UnityLink.vst3" -DestinationPath dist/UnityLink-Windows-VST3.zip
           Compress-Archive -Path "$A/Standalone/UnityLink.exe" -DestinationPath dist/UnityLink-Windows-Standalone.zip
+          $env:UNITYLINK_VERSION = "${env:UNITYLINK_VERSION}"
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           & $iscc installer\windows.iss
