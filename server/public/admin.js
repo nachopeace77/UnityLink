@@ -352,7 +352,19 @@ $('#tList').addEventListener('click', async (e) => {
   if (act === 'lock') return patch({ tracks: { [id]: { locked: !S.p.tracks[i].locked } } });
   if (act === 'up' && i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; return patch({ order: ids }, true); }
   if (act === 'down' && i < ids.length - 1) { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; return patch({ order: ids }, true); }
-  if (act === 'chat') { if (S.open[id]) delete S.open[id]; else S.open[id] = true; return renderTracks(); }
+  if (act === 'chat') {
+    const opening = !S.open[id];
+    if (S.open[id]) delete S.open[id]; else S.open[id] = true;
+    renderTracks();
+    // Si se acaba de abrir, llevamos el cuadro de comentarios a la vista para
+    // que el reproductor fijo de abajo no lo tape (igual que Samply).
+    if (opening) {
+      requestAnimationFrame(() => {
+        document.querySelector(`[data-com="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+    return;
+  }
   if (act === 'del') {
     if (!confirm(t('confirm_track'))) return;
     S.p = { ...(await api(`/api/admin/projects/${S.p.id}/tracks/${id}`, { method: 'DELETE' })), commentCounts: S.p.commentCounts };
@@ -420,8 +432,6 @@ function probeDuration(file) {
   });
 }
 
-// Sample rate, LUFS integrado (aprox., filtro K de BS.1770 sin puertas de silencio) y RMS
-// (la misma medición que usa el medidor de los plugins / bx_meter: sqrt del promedio al cuadrado)
 async function analyzeAudio(file) {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -512,7 +522,6 @@ async function upload(file, projectId) {
   }
 }
 
-// ------------------------------------------------------------ inicio
 (async function boot() {
   applyLanguage();
   try {
