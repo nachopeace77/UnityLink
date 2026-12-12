@@ -34,9 +34,9 @@ private:
     void run() override
     {
         juce::URL url ("https://api.github.com/repos/nachopeace77/UnityLink/releases/latest");
-        juce::URL::InputStreamOptions opts (juce::URL::ParameterHandling::inAddress);
-        opts = opts.withConnectionTimeoutMs (6000)
-                   .withExtraHeaders ("User-Agent: UnityLink-Plugin\r\nAccept: application/vnd.github+json");
+        const auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
+                               .withConnectionTimeoutMs (6000)
+                               .withExtraHeaders ("User-Agent: UnityLink-Plugin\r\nAccept: application/vnd.github+json");
 
         auto stream = url.createInputStream (opts);
         if (stream == nullptr || threadShouldExit())
