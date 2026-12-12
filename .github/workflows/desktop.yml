@@ -44,7 +44,10 @@ jobs:
 
       - name: Generar icono (desde el SVG de la marca)
         working-directory: desktop
-        run: node -e "require('sharp')('../server/public/icon.svg',{density:384}).resize(1024,1024).png().toFile('build/icon.png').then(()=>console.log('ok'))"
+        shell: bash
+        run: |
+          mkdir -p build
+          node -e "require('sharp')('../server/public/icon.svg',{density:384}).resize(1024,1024).png().toFile('build/icon.png').then(()=>console.log('ok'))"
 
       - name: Generar arte de marca del instalador (Pillow)
         shell: bash
