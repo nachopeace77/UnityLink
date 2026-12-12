@@ -52,6 +52,7 @@ const I18N = {
     ended_foot: 'Diseñado por Nacho Peace',
     install_title: 'Instala UnityLink', install_body_android: 'Añádela a tu pantalla de inicio para escuchar tus sesiones como una app, sin abrir el navegador.',
     install_body_ios: 'Toca el ícono de compartir y luego "Añadir a pantalla de inicio" para instalarla como una app.',
+    install_body_generic: 'Busca "Añadir a pantalla de inicio" o "Instalar aplicación" en el menú de tu navegador. Así siempre puedes volver a entrar con un código o link nuevo.',
     install_btn: 'Instalar', install_dismiss: 'Ahora no',
   },
   en: {
@@ -88,6 +89,7 @@ const I18N = {
     ended_foot: 'Designed by Nacho Peace',
     install_title: 'Install UnityLink', install_body_android: 'Add it to your home screen to listen to your sessions like an app, without opening the browser.',
     install_body_ios: 'Tap the share icon, then "Add to Home Screen" to install it as an app.',
+    install_body_generic: 'Look for "Add to Home Screen" or "Install app" in your browser’s menu. That way you can always come back in with a new code or link.',
     install_btn: 'Install', install_dismiss: 'Not now',
   },
 };
@@ -865,6 +867,10 @@ function stopTalk(force) {
 // Android/Chrome tiene su propio aviso nativo para instalar; aquí lo reforzamos con un banner
 // propio (mismo botón = "Aceptar" dispara el diálogo del sistema). iOS no tiene instalación
 // automática (restricción de Apple): mostramos instrucciones guiadas para Compartir → Añadir a inicio.
+// Cualquier otro navegador (Firefox en Android, etc., que no soporta "beforeinstallprompt")
+// recibe instrucciones genéricas de su propio menú. El ícono instalado siempre abre "/"
+// (la pantalla para ingresar un código o link), nunca una sesión específica — así sirve
+// para cualquier sesión futura, no solo la que estaba viendo cuando se instaló.
 (function setupInstallBanner() {
   const KEY = 'ul_install_dismissed_at';
   const DISMISS_DAYS = 14;
@@ -908,15 +914,18 @@ function stopTalk(force) {
 
   if (isIOS) {
     window.addEventListener('ul:joined', () => buildBanner(t('install_body_ios'), false), { once: true });
-  } else {
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-    });
-    window.addEventListener('ul:joined', () => {
-      if (deferredPrompt) buildBanner(t('install_body_android'), true);
-    }, { once: true });
+    return;
   }
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+  window.addEventListener('ul:joined', () => {
+    // Le damos un instante a "beforeinstallprompt" (Chromium) antes de decidir si mostramos
+    // el botón de instalar o, si el navegador no lo soporta (Firefox, etc.), instrucciones
+    // genéricas del menú del navegador.
+    setTimeout(() => {
+      if (deferredPrompt) buildBanner(t('install_body_android'), true);
+      else buildBanner(t('install_body_generic'), false);
+    }, 1200);
+  }, { once: true });
 })();
 
 applyLanguage();
