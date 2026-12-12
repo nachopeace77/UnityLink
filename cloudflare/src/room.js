@@ -90,6 +90,7 @@ export class Room extends DurableObject {
       case 'chat': return this.onChat(ws, msg);
       case 'talk': return this.onTalk(ws, msg);
       case 'talkback': return this.onTalkbackSetting(ws, msg);
+      case 'bye': return this.onBye(ws);
       case 'ping': return this.send(ws, { t: 'pong', ts: msg.ts });
       default: return;
     }
@@ -97,6 +98,20 @@ export class Room extends DurableObject {
 
   async webSocketClose(ws) { await this.onGone(ws); try { ws.close(1000, 'bye'); } catch (_) {} }
   async webSocketError(ws) { await this.onGone(ws); }
+
+  // El plugin avisa explícitamente (cierre de sesión/DAW, o STOP) antes de desconectar:
+  // es un cierre deliberado, así que mandamos 'ended' (pantalla de agradecimiento),
+  // no 'offline' (que implica una caída de red / reconexión).
+  async onBye(ws) {
+    if (this.host() !== ws) return;
+    const a = this.att(ws);
+    a.gone = true; this.setAtt(ws, a);
+    this.meta.hostId = null;
+    this.invalidate();
+    if (this.meta.talker) this.releaseTalk(this.meta.talker.id);
+    await this.save();
+    for (const l of this.listeners()) this.send(l, { t: 'ended', name: this.meta.name });
+  }
 
   async onGone(ws) {
     const a = this.att(ws);
