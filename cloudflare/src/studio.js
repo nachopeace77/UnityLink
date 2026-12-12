@@ -135,9 +135,23 @@ export class Studio extends DurableObject {
       tracks: p.tracks.map((t, i) => ({
         id: t.id, n: i + 1, title: t.title, duration: t.duration || 0, size: t.size, format: t.format,
         sampleRate: t.sampleRate || 0, lufs: typeof t.lufs === 'number' ? t.lufs : null, rms: typeof t.rms === 'number' ? t.rms : null,
-        locked: p.locked || t.locked,
+        locked: p.locked || t.locked, approved: !!t.approved,
       })),
     };
+  }
+
+  // Versiones: cualquier canción subida con el mismo título queda agrupada como
+  // otra versión de la misma canción (v1, v2…), en el orden en que se subió.
+  // El cliente puede marcar como "aprobada" la versión que prefiera.
+  async approveByToken(token, trackId, approved) {
+    const p = await this.projectByToken(token);
+    if (!p) return null;
+    const t = p.tracks.find((x) => x.id === trackId);
+    if (!t) return null;
+    t.approved = !!approved;
+    p.updatedAt = Date.now();
+    await this.s.put('proj:' + p.id, p);
+    return this.publicView(p);
   }
 
   async viewByToken(token) {
@@ -304,7 +318,7 @@ export class Studio extends DurableObject {
     const track = {
       id: up.trackId, title: up.title, filename: up.filename, format: up.ext.toUpperCase(), key: up.key, size: up.size,
       duration: up.duration, sampleRate: up.sampleRate || 0, lufs: up.lufs, rms: up.rms,
-      fingerprint, verified: true, locked: false, uploadedAt: Date.now(),
+      fingerprint, verified: true, locked: false, approved: false, uploadedAt: Date.now(),
     };
     p.tracks.push(track);
     p.updatedAt = Date.now();
