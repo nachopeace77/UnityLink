@@ -122,6 +122,13 @@ main.wide { max-width: 1080px; }
 .adminTop { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 3vh 0 20px; }
 .adminTop .heroGlow { inset: -260% -10% -160%; opacity: .55; }
 .adminTop h1 { margin: 6px 0 0; font-size: clamp(30px, 5vw, 46px); }
+
+/* Descargas */
+.dlGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 14px; }
+.dlCard { padding: 22px; }
+.dlCard h2 { margin: 6px 0 18px; font-size: 20px; }
+.dlBtns { display: flex; gap: 10px; flex-wrap: wrap; }
+.dlBtns .btn { flex: 1; min-width: 120px; text-align: center; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
 .pcard { padding: 12px; cursor: pointer; transition: transform .15s; }
 .pcard:hover { transform: translateY(-2px); }

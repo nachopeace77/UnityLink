@@ -30,6 +30,7 @@
         <svg class="sigSwoosh" viewBox="0 0 150 8" preserveAspectRatio="none"><path d="M3 6 C48 1, 104 1, 147 4" fill="none" stroke="url(#sigGrad2)" stroke-width="1.6" stroke-linecap="round"/><defs><linearGradient id="sigGrad2" x1="0" x2="1"><stop offset="0" stop-color="#3fa9ff"/><stop offset="1" stop-color="#2ef2c9"/></linearGradient></defs></svg>
       </span>
     </span>
+    <button id="downloadsBtn" class="btn ghost small hidden" type="button" data-i18n="dl_nav">Descargas</button>
     <button id="logout" class="btn ghost small hidden" type="button" data-i18n="logout">Salir</button>
     <button id="langBtn" class="langBtn" type="button" aria-label="Language / Idioma"><span data-l="es">ES</span><span data-l="en">EN</span></button>
   </div>
@@ -112,10 +113,39 @@
       <button class="btn danger small" id="delProject" type="button" data-i18n="delete_project">Borrar proyecto</button>
     </div>
   </section>
+
+  <!-- Descargas (solo tú, con tu misma contraseña del panel) -->
+  <section id="downloads" class="screen hidden">
+    <div class="adminTop">
+      <div class="heroGlow" aria-hidden="true"></div>
+      <div><div class="eyebrow" data-i18n="dl_eyebrow">SOLO PARA TI</div><h1 data-i18n="dl_title">Descargas</h1></div>
+    </div>
+    <p class="lead" data-i18n="dl_lead">Estos links son permanentes: siempre apuntan a la última versión compilada, aunque la actualices más adelante.</p>
+
+    <div class="dlGrid">
+      <div class="card dlCard">
+        <div class="eyebrow">UNITYLINK</div>
+        <h2 data-i18n="dl_plugin">Plugin (VST3 · AU · Standalone)</h2>
+        <div class="dlBtns">
+          <a class="btn primary" href="https://github.com/nachopeace77/UnityLink/releases/latest/download/UnityLink-Windows-Setup.exe" target="_blank" rel="noopener">Windows</a>
+          <a class="btn primary" href="https://github.com/nachopeace77/UnityLink/releases/latest/download/UnityLink-macOS-Installer.pkg" target="_blank" rel="noopener">macOS</a>
+        </div>
+      </div>
+      <div class="card dlCard">
+        <div class="eyebrow">UNITYLINK STUDIO</div>
+        <h2 data-i18n="dl_desktop">Panel de escritorio</h2>
+        <div class="dlBtns">
+          <a class="btn primary" href="https://github.com/nachopeace77/UnityLink/releases/latest/download/UnityLink-Studio-Windows-Setup.exe" target="_blank" rel="noopener">Windows</a>
+          <a class="btn primary" href="https://github.com/nachopeace77/UnityLink/releases/latest/download/UnityLink-Studio-macOS.dmg" target="_blank" rel="noopener">macOS</a>
+        </div>
+      </div>
+    </div>
+    <p class="hint" data-i18n="dl_hint">Si el repositorio de GitHub es privado, te pedirá iniciar sesión con tu cuenta antes de dejarte descargar.</p>
+  </section>
 </main>
 
 <div id="toast" class="toast"></div>
-<footer class="foot"><span>UnityLink Studio</span><span class="sep">·</span><span>Peace Audio Labs</span><span class="sep">·</span><span>Designed by <a href="https://www.nachopeace.com" target="_blank" rel="noopener">Nacho Peace</a></span></footer>
+<footer class="foot"><span>UnityLink Studio</span><span class="sep">·</span><span>Peace Audio Labs</span><span class="sep">·</span><a href="https://www.nachopeace.com" target="_blank" rel="noopener">www.nachopeace.com</a></footer>
 <script src="/admin.js" type="module"></script>
 </body>
 </html>

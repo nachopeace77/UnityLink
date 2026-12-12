@@ -29,6 +29,10 @@ const I18N = {
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
     up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', leave: 'Hay subidas en curso. ¿Salir igual?',
     cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
+    dl_nav: 'Descargas', dl_eyebrow: 'SOLO PARA TI', dl_title: 'Descargas',
+    dl_lead: 'Estos links son permanentes: siempre apuntan a la última versión compilada, aunque la actualices más adelante.',
+    dl_plugin: 'Plugin (VST3 · AU · Standalone)', dl_desktop: 'Panel de escritorio',
+    dl_hint: 'Si el repositorio de GitHub es privado, te pedirá iniciar sesión con tu cuenta antes de dejarte descargar.',
   },
   en: {
     logout: 'Log out', login_a: 'Studio', login_b: 'panel.', password: 'Password', enter: 'Enter',
@@ -50,6 +54,10 @@ const I18N = {
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
     up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', leave: 'Uploads are in progress. Leave anyway?',
     cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
+    dl_nav: 'Downloads', dl_eyebrow: 'JUST FOR YOU', dl_title: 'Downloads',
+    dl_lead: 'These links are permanent: they always point to the latest build, even after you update it later on.',
+    dl_plugin: 'Plugin (VST3 · AU · Standalone)', dl_desktop: 'Desktop panel',
+    dl_hint: 'If the GitHub repository is private, it will ask you to sign in before letting you download.',
   },
 };
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
@@ -100,13 +108,14 @@ $('#loginForm').addEventListener('submit', async (e) => {
     await api('/api/login', { method: 'POST', body: { password: $('#pw').value } });
     $('#pw').value = '';
     $('#logout').classList.remove('hidden');
+    $('#downloadsBtn').classList.remove('hidden');
     route();
   } catch (err) {
     $('#loginErr').textContent = err.status === 503 ? t('no_pw') : t('bad_pw');
     $('#loginErr').classList.remove('hidden');
   }
 });
-$('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); location.hash = ''; show('#login'); $('#logout').classList.add('hidden'); });
+$('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); location.hash = ''; show('#login'); $('#logout').classList.add('hidden'); $('#downloadsBtn').classList.add('hidden'); });
 
 // ------------------------------------------------------------ navegación
 function route() {
@@ -114,9 +123,11 @@ function route() {
   const m = /^#\/p\/([A-Za-z0-9]+)/.exec(h);
   if (m) return openProject(m[1]);
   if (h === '#/new') { $('#createForm').reset(); show('#create'); $('#createForm').elements.title.focus(); return; }
+  if (h === '#/downloads') { show('#downloads'); return; }
   loadList();
 }
 window.addEventListener('hashchange', route);
+$('#downloadsBtn').addEventListener('click', () => { location.hash = '#/downloads'; });
 for (const b of document.querySelectorAll('.back')) b.addEventListener('click', (e) => { e.preventDefault(); location.hash = '#/'; });
 window.addEventListener('beforeunload', (e) => { if (S.uploading > 0) { e.preventDefault(); e.returnValue = t('leave'); } });
 
@@ -426,6 +437,7 @@ async function upload(file, projectId) {
     const me = await (await fetch('/api/me')).json();
     if (!me.admin) { show('#login'); if (!me.configured) { $('#loginErr').textContent = t('no_pw'); $('#loginErr').classList.remove('hidden'); } return; }
     $('#logout').classList.remove('hidden');
+    $('#downloadsBtn').classList.remove('hidden');
     route();
   } catch (_) { show('#login'); }
 })();

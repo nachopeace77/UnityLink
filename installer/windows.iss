@@ -14,7 +14,8 @@ DefaultDirName={commonpf64}\Peace Audio Labs\UnityLink
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 OutputDir=..\dist
-OutputBaseFilename=UnityLink-{#AppVer}-Windows-Setup
+; Nombre fijo (sin la versión) para que el link /releases/latest/download/... nunca cambie.
+OutputBaseFilename=UnityLink-Windows-Setup
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin

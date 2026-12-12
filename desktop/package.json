@@ -22,7 +22,8 @@
     "directories": { "buildResources": "build" },
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "artifactName": "UnityLink-Studio-Windows-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -32,7 +33,8 @@
     "mac": {
       "target": [{ "target": "dmg", "arch": ["universal"] }],
       "icon": "build/icon.png",
-      "category": "public.app-category.music"
+      "category": "public.app-category.music",
+      "artifactName": "UnityLink-Studio-macOS.${ext}"
     }
   }
 }
