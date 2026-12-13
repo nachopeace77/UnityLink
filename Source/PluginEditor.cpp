@@ -536,13 +536,18 @@ void UnityLinkEditor::resized()
     root.setBounds (0, 0, baseW, baseH);
     layout();
 
-    // IMPORTANTE (bug visto en macOS): cambiar el transform de un componente
-    // no siempre invalida su backing store en todas las plataformas. En
-    // Windows esto pasaba desapercibido, pero en macOS (peers NSView /
-    // CoreGraphics) partes del editor se quedaban sin pintar la primera vez
-    // que el host aplicaba la escala, mostrando fondo en blanco o colores
-    // a medio pintar en vez del diseño con tarjetas. Forzamos un repintado
-    // completo cada vez que cambia el tamaño/escala para evitarlo.
+    // IMPORTANTE (bug visto en macOS, confirmado en una Mac real tanto en
+    // Standalone como esperado en el plugin: el fondo oscuro y las 3 tarjetas
+    // no se pintaban, dejando zonas en blanco o en un azul solido en vez del
+    // diseno con tarjetas, incluso sin redimensionar la ventana ni una sola
+    // vez). La causa real: en cuanto un componente usa setTransform (incluso
+    // con escala 1.0 en el primer frame), macOS (NSView / CoreGraphics) deja
+    // de invalidar correctamente toda la ventana cuando se repinta ESE
+    // componente transformado ("root"); llamar a root.repaint() ya no
+    // garantiza que el peer nativo redibuje la ventana completa. La solucion
+    // es forzar el repintado desde el editor de nivel superior (que no tiene
+    // transform aplicado): eso si hace que el peer invalide toda la vista.
+    repaint();
     root.repaint();
 }
 
