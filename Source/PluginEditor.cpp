@@ -521,6 +521,35 @@ UnityLinkEditor::UnityLinkEditor (UnityLinkProcessor& p)
 
     timerCallback();
     startTimerHz (30);
+
+    // IMPORTANTE (bug macOS "ventana rota": fondo oscuro con 3 tarjetas no se
+    // ve, aparece en su lugar blanco liso a la izquierda y un color solido
+    // (azul/menta) a la derecha, incluso en el primerísimo frame tras abrir
+    // la app). El wrapper Standalone de JUCE restaura el tamaño/posicion de
+    // la ventana de la sesion anterior (ApplicationProperties), así que
+    // incluso un "primer lanzamiento" visualmente dispara, puertas adentro,
+    // un cambio de tamaño nativo nada mas abrir la ventana. En macOS esto
+    // puede dejar pegada una "foto" congelada del redimensionado en vivo
+    // (resize snapshot) tapando el contenido real ya pintado por paintRoot(),
+    // que nunca se descarta solo. Forzamos, con un pequeño retraso tras
+    // mostrarse la ventana, un segundo paso de resized()+repaint() (y un
+    // repintado directo del peer nativo) para descartar esa foto y que se
+    // vea el contenido real.
+    {
+        juce::Component::SafePointer<UnityLinkEditor> safeThis (this);
+        auto kick = [safeThis]
+        {
+            if (safeThis == nullptr) return;
+            safeThis->resized();
+            safeThis->repaint();
+            safeThis->root.repaint();
+            if (auto* peer = safeThis->getPeer())
+                peer->repaint (safeThis->getLocalBounds());
+        };
+        juce::Timer::callAfterDelay (120, kick);
+        juce::Timer::callAfterDelay (400, kick);
+        juce::Timer::callAfterDelay (900, kick);
+    }
 }
 
 UnityLinkEditor::~UnityLinkEditor()
@@ -582,13 +611,6 @@ void UnityLinkEditor::layout()
 
 void UnityLinkEditor::paintRoot (juce::Graphics& g)
 {
-    // *** DIAGNOSTICO TEMPORAL ***
-    // Si ves TODO el fondo en magenta solido, paintRoot() SI se ejecuta sobre
-    // toda la ventana (el problema estaria en nuestros fillAll/gradientes de
-    // abajo). Si NO ves magenta en las zonas blanca/azul del bug, paintRoot()
-    // no se esta invocando ahi: el problema es del pipeline de render nativo.
-    g.fillAll (juce::Colours::magenta);
-
     // Fondo
     g.fillAll (Palette::bg);
     {
