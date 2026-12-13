@@ -108,6 +108,7 @@ function buildMenu() {
 }
 
 function openSetup(fromMenu) {
+  debugLog('openSetup:start', { fromMenu, hadExisting: !!setupWin });
   if (setupWin) { setupWin.focus(); return; }
   setupWin = new BrowserWindow({
     width: 460, height: 360, resizable: false, title: 'UnityLink Studio — Configuración',
@@ -115,7 +116,20 @@ function openSetup(fromMenu) {
     webPreferences: { preload: path.join(__dirname, 'setup-preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   setupWin.on('closed', () => { setupWin = null; });
+  setupWin.webContents.on('preload-error', (_e, preloadPath, error) => {
+    debugLog('openSetup:preload-error', { preloadPath, error: String((error && error.stack) || error) });
+  });
+  setupWin.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+    debugLog('openSetup:console-message', { level, message, line, sourceId });
+  });
+  setupWin.webContents.on('did-finish-load', () => {
+    debugLog('openSetup:did-finish-load');
+  });
+  setupWin.webContents.on('did-fail-load', (_e, code, desc) => {
+    debugLog('openSetup:did-fail-load', { code, desc });
+  });
   setupWin.loadFile(path.join(__dirname, 'setup.html'));
+  debugLog('openSetup:loadFile-called');
   if (fromMenu && mainWin) {
     // deja la ventana principal abierta mientras se decide la nueva direccion
   }
