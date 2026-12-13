@@ -27,6 +27,64 @@ void drawCard (juce::Graphics& g, juce::Rectangle<int> r)
     g.setGradientFill (edge);
     g.fillRect (juce::Rectangle<float> (f.getX() + 16, f.getY(), f.getWidth() - 32, 1.0f));
 }
+
+/** Dibuja texto relleno con un degradado de forma SEGURA.
+
+    BUG ENCONTRADO EN macOS (la "ventana rota": fondo blanco a la izquierda y
+    azul solido a la derecha, tapando el diseno entero). Si la tipografia no se
+    puede cargar, "g.setGradientFill (grad); g.drawText (...)" deja un recorte
+    de glifos VACIO y el renderer de CoreGraphics lo interpreta como "sin
+    recorte": rellena TODA el area de dibujo con el degradado. Como el degradado
+    de la firma va de blanco -> blanco verdoso -> menta -> azul en horizontal,
+    el resultado era exactamente el patron que veiamos en pantalla (y por eso
+    la firma "Nacho Peace" nunca aparecia, y por eso tapaba hasta un fillAll
+    magenta de diagnostico: este bloque se pinta al final de paintRoot()).
+
+    Aqui convertimos el texto a Path y rellenamos la Path: si la tipografia
+    falla, la Path queda vacia y no se pinta nada (comportamiento seguro), y
+    caemos a un texto plano con una tipografia que si carga. Ademas recortamos
+    al rectangulo del texto, para que ningun fallo futuro pueda volver a pintar
+    fuera de el. */
+void drawGradientText (juce::Graphics& g, const juce::String& text, const juce::Font& font,
+                       juce::Rectangle<int> area, const juce::ColourGradient& grad,
+                       juce::Colour fallbackColour)
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (font, text, (float) area.getX(),
+                      (float) area.getCentreY() + font.getHeight() * 0.32f);
+
+    juce::Path p;
+    ga.createPath (p);
+
+    g.saveState();
+    g.reduceClipRegion (area);   // el dano nunca puede salir de este rectangulo
+
+    if (p.isEmpty())
+    {
+        // La cursiva embebida no cargo: texto plano con una tipografia que si
+        // carga y color solido. Nunca un relleno gigante.
+        g.setColour (fallbackColour);
+        g.setFont (Fonts::get (Fonts::Medium, font.getHeight() * 0.8f, 0.04f));
+        g.drawText (text, area, juce::Justification::centredLeft);
+    }
+    else
+    {
+        g.setGradientFill (grad);
+        g.fillPath (p);
+    }
+
+    g.restoreState();
+}
+
+/** Ancho del texto de la firma, con respaldos por si la cursiva no carga (un
+    ancho 0 generaria ademas un degradado degenerado de longitud cero). */
+float safeScriptTextWidth (const juce::Font& scriptFont, const juce::String& text, float fallback)
+{
+    float w = juce::GlyphArrangement::getStringWidth (scriptFont, text);
+    if (w > 8.0f) return w;
+    w = juce::GlyphArrangement::getStringWidth (Fonts::get (Fonts::Medium, scriptFont.getHeight(), 0.04f), text);
+    return w > 8.0f ? w : fallback;
+}
 } // namespace
 
 //==============================================================================
@@ -395,9 +453,7 @@ void SettingsPanel::paint (juce::Graphics& g)
                                       Palette::blue, (float) sigR.getX() + 90.0f, (float) sigR.getCentreY(), false);
         sigGrad.addColour (0.35, juce::Colour (0xffd6fbf3));
         sigGrad.addColour (0.72, Palette::mint);
-        g.setGradientFill (sigGrad);
-        g.setFont (sigFont);
-        g.drawText ("Nacho Peace", sigR, juce::Justification::centredLeft);
+        drawGradientText (g, "Nacho Peace", sigFont, sigR, sigGrad, Palette::mint);
     }
 }
 
@@ -521,35 +577,6 @@ UnityLinkEditor::UnityLinkEditor (UnityLinkProcessor& p)
 
     timerCallback();
     startTimerHz (30);
-
-    // IMPORTANTE (bug macOS "ventana rota": fondo oscuro con 3 tarjetas no se
-    // ve, aparece en su lugar blanco liso a la izquierda y un color solido
-    // (azul/menta) a la derecha, incluso en el primerísimo frame tras abrir
-    // la app). El wrapper Standalone de JUCE restaura el tamaño/posicion de
-    // la ventana de la sesion anterior (ApplicationProperties), así que
-    // incluso un "primer lanzamiento" visualmente dispara, puertas adentro,
-    // un cambio de tamaño nativo nada mas abrir la ventana. En macOS esto
-    // puede dejar pegada una "foto" congelada del redimensionado en vivo
-    // (resize snapshot) tapando el contenido real ya pintado por paintRoot(),
-    // que nunca se descarta solo. Forzamos, con un pequeño retraso tras
-    // mostrarse la ventana, un segundo paso de resized()+repaint() (y un
-    // repintado directo del peer nativo) para descartar esa foto y que se
-    // vea el contenido real.
-    {
-        juce::Component::SafePointer<UnityLinkEditor> safeThis (this);
-        auto kick = [safeThis]
-        {
-            if (safeThis == nullptr) return;
-            safeThis->resized();
-            safeThis->repaint();
-            safeThis->root.repaint();
-            if (auto* peer = safeThis->getPeer())
-                peer->repaint (safeThis->getLocalBounds());
-        };
-        juce::Timer::callAfterDelay (120, kick);
-        juce::Timer::callAfterDelay (400, kick);
-        juce::Timer::callAfterDelay (900, kick);
-    }
 }
 
 UnityLinkEditor::~UnityLinkEditor()
@@ -785,7 +812,7 @@ void UnityLinkEditor::paintRoot (juce::Graphics& g)
 
         const juce::String sigName = "Nacho Peace";
         auto sigFont = Fonts::script (22.0f);
-        const float sigW = juce::GlyphArrangement::getStringWidth (sigFont, sigName);
+        const float sigW = safeScriptTextWidth (sigFont, sigName, 130.0f);
 
         const float gap1 = 16.0f, gap2 = 16.0f;
         const float sigBlockW = juce::jmax (labelW, sigW);
@@ -811,9 +838,9 @@ void UnityLinkEditor::paintRoot (juce::Graphics& g)
         juce::ColourGradient sigGrad (juce::Colours::white, x, y0 + 12.0f, Palette::blue, x + sigW, y0 + 12.0f, false);
         sigGrad.addColour (0.35, juce::Colour (0xffd6fbf3));
         sigGrad.addColour (0.72, Palette::mint);
-        g.setGradientFill (sigGrad);
-        g.setFont (sigFont);
-        g.drawText (sigName, (int) x, (int) y0 + 9, (int) sigW + 6, 26, juce::Justification::centredLeft);
+        drawGradientText (g, sigName, sigFont,
+                          juce::Rectangle<int> ((int) x, (int) y0 + 9, (int) sigW + 6, 26),
+                          sigGrad, Palette::mint);
 
         juce::Path swoosh;
         swoosh.startNewSubPath (x + 2.0f, y0 + 33.0f);
