@@ -1,17 +1,19 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { ipcRenderer } = require('electron');
 
 window.addEventListener('error', (e) => {
   try { console.error('[UL setup] window error:', e && e.message, e && e.error && e.error.stack); } catch (_) {}
 });
 
-try {
-  contextBridge.exposeInMainWorld('ul', {
-    saveUrl: (url) => ipcRenderer.invoke('ul:saveUrl', url),
-  });
-  console.log('[UL setup] contextBridge: ul expuesto correctamente');
-} catch (e) {
-  console.error('[UL setup] fallo exponiendo contextBridge:', e && e.message, e && e.stack);
-}
+// NOTA IMPORTANTE (diagnosticado en v1.1.6): antes este script exponia
+// `window.ul.saveUrl` via contextBridge y el boton llamaba a esa funcion
+// expuesta en la pagina. El registro de depuracion mostro que, aunque el
+// contextBridge se exponia correctamente al cargar la ventana, para cuando
+// el usuario hacia clic en "Continuar" `window.ul` ya no estaba disponible
+// (sin que la pagina se hubiera recargado). En vez de depender de que ese
+// puente siga vivo en el mundo aislado de la pagina, ahora el propio script
+// de precarga guarda su propia referencia a `ipcRenderer` y la usa
+// directamente dentro del manejador del boton. Asi no dependemos de nada
+// que pueda desaparecer del lado de la pagina.
 
 window.addEventListener('DOMContentLoaded', () => {
   console.log('[UL setup] DOMContentLoaded');
@@ -44,13 +46,9 @@ window.addEventListener('DOMContentLoaded', () => {
     btn.disabled = true;
     err.textContent = '';
     try {
-      if (!window.ul || typeof window.ul.saveUrl !== 'function') {
-        console.error('[UL setup] window.ul no disponible', { hasUl: !!window.ul });
-        throw new Error('bridge-not-ready');
-      }
-      console.log('[UL setup] invocando window.ul.saveUrl', v);
-      const res = await withTimeout(window.ul.saveUrl(v), 6000);
-      console.log('[UL setup] respuesta de saveUrl', res);
+      console.log('[UL setup] invocando ipcRenderer.invoke ul:saveUrl', v);
+      const res = await withTimeout(ipcRenderer.invoke('ul:saveUrl', v), 6000);
+      console.log('[UL setup] respuesta de saveUrl', JSON.stringify(res));
       if (res && res.error) {
         btn.disabled = false;
         err.textContent = res.error;
