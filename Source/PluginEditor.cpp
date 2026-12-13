@@ -535,18 +535,6 @@ void UnityLinkEditor::resized()
     root.setTransform (juce::AffineTransform::scale (scale));
     root.setBounds (0, 0, baseW, baseH);
     layout();
-
-    // IMPORTANTE (bug visto en macOS, confirmado en una Mac real tanto en
-    // Standalone como esperado en el plugin: el fondo oscuro y las 3 tarjetas
-    // no se pintaban, dejando zonas en blanco o en un azul solido en vez del
-    // diseno con tarjetas, incluso sin redimensionar la ventana ni una sola
-    // vez). La causa real: en cuanto un componente usa setTransform (incluso
-    // con escala 1.0 en el primer frame), macOS (NSView / CoreGraphics) deja
-    // de invalidar correctamente toda la ventana cuando se repinta ESE
-    // componente transformado ("root"); llamar a root.repaint() ya no
-    // garantiza que el peer nativo redibuje la ventana completa. La solucion
-    // es forzar el repintado desde el editor de nivel superior (que no tiene
-    // transform aplicado): eso si hace que el peer invalide toda la vista.
     repaint();
     root.repaint();
 }
@@ -594,6 +582,13 @@ void UnityLinkEditor::layout()
 
 void UnityLinkEditor::paintRoot (juce::Graphics& g)
 {
+    // *** DIAGNOSTICO TEMPORAL ***
+    // Si ves TODO el fondo en magenta solido, paintRoot() SI se ejecuta sobre
+    // toda la ventana (el problema estaria en nuestros fillAll/gradientes de
+    // abajo). Si NO ves magenta en las zonas blanca/azul del bug, paintRoot()
+    // no se esta invocando ahi: el problema es del pipeline de render nativo.
+    g.fillAll (juce::Colours::magenta);
+
     // Fondo
     g.fillAll (Palette::bg);
     {
