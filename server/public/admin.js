@@ -206,6 +206,21 @@ function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz`
 function renderTracks() {
   const p = S.p;
   const counts = p.commentCounts || {};
+  // Antes de reconstruir, guardamos el scroll y lo escrito (y el foco) de
+  // cada cuadro de comentarios abierto, para dejarlos exactamente igual.
+  const keep = {};
+  for (const id of Object.keys(S.open)) {
+    const box = document.querySelector(`[data-com="${id}"]`);
+    if (!box) continue;
+    const list = box.querySelector('.cmtList');
+    const input = box.querySelector('input[name="text"]');
+    keep[id] = {
+      scroll: list ? list.scrollTop : 0,
+      atBottom: list ? list.scrollHeight - list.scrollTop - list.clientHeight < 24 : true,
+      text: input ? input.value : '',
+      focused: input && document.activeElement === input,
+    };
+  }
   $('#tList').innerHTML = p.tracks.map((tr, i) => {
     const eff = p.locked || tr.locked;
     const pills = [
@@ -241,7 +256,47 @@ function renderTracks() {
         <form class="cmtForm"><input name="text" maxlength="1000" placeholder="${t('reply')}" autocomplete="off"><button class="btn primary small" type="submit">${t('send')}</button></form></div>` : ''}
     </div>`;
   }).join('');
-  for (const id of Object.keys(S.open)) loadComments(id);
+  // Los cuadros de comentarios abiertos se llenan AL TOQUE con lo que ya
+  // teníamos (antes quedaban vacíos hasta que respondía el servidor: ese era
+  // el parpadeo al cambiar de canción). Después se refresca en segundo plano.
+  for (const id of Object.keys(S.open)) {
+    const box = document.querySelector(`[data-com="${id}"]`);
+    if (!box) continue;
+    const list = box.querySelector('.cmtList');
+    const k = keep[id];
+    if (S.comments[id] && list) {
+      list.innerHTML = commentsHtml(S.comments[id]);
+      list.scrollTop = !k || k.atBottom ? list.scrollHeight : k.scroll;
+    }
+    const input = box.querySelector('input[name="text"]');
+    if (input && k) {
+      input.value = k.text;
+      if (k.focused) { input.focus(); input.setSelectionRange(k.text.length, k.text.length); }
+    }
+    loadComments(id);
+  }
+}
+
+// Actualiza solo el ícono de play/pausa de cada fila, sin reconstruir la
+// lista entera (reconstruirla en cada play/pausa era otra fuente de parpadeo).
+function updatePlayNums() {
+  if (!S.p) return;
+  document.querySelectorAll('#tList .atrk').forEach((row) => {
+    const btn = row.querySelector('.playNum');
+    if (!btn) return;
+    const i = S.p.tracks.findIndex((x) => x.id === row.dataset.id);
+    const playingHere = S.playing === row.dataset.id && !audio.paused;
+    const html = playingHere ? ICON.pause.replace('<svg', '<svg width="15" height="15"') : String(i + 1);
+    if (btn.innerHTML !== html) btn.innerHTML = html;
+  });
+}
+
+function commentsHtml(list) {
+  return list.map((c) => `
+    <div class="cm${c.role === 'studio' ? ' studio' : ''}">
+      <button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>
+      <div><div class="who">${esc(c.from)}</div><div class="txt">${esc(c.text)}</div></div>
+      <button class="x" type="button" data-cdel="${c.id}" aria-label="${t('del')}">×</button></div>`).join('');
 }
 
 async function patch(body, quiet) {
@@ -376,11 +431,11 @@ function playTrack(id) {
   $('#playerBar').classList.remove('hidden');
   $('#pins').innerHTML = '';
   audio.play().catch(() => {});
-  renderTracks();
+  updatePlayNums();
   scheduleWaveRedraw();
   if (!S.comments[id]) loadComments(id); else renderPins();
 }
-function setPlayIcon() { $('#playIco').innerHTML = audio.paused ? '<path d="M8 5v14l11-7z" fill="currentColor"/>' : '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>'; renderTracks(); }
+function setPlayIcon() { $('#playIco').innerHTML = audio.paused ? '<path d="M8 5v14l11-7z" fill="currentColor"/>' : '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>'; updatePlayNums(); }
 audio.addEventListener('play', setPlayIcon);
 audio.addEventListener('pause', setPlayIcon);
 audio.addEventListener('ended', () => {
@@ -523,20 +578,19 @@ $('#tList').addEventListener('keydown', (e) => { if (e.target.dataset.act === 't
 
 async function loadComments(trackId) {
   const list = await api(`/api/admin/projects/${S.p.id}/comments/${trackId}`);
+  const same = JSON.stringify(list) === JSON.stringify(S.comments[trackId]);
   S.comments[trackId] = list;
   if (trackId === S.playing) renderPins();
   const box = document.querySelector(`[data-com="${trackId}"] .cmtList`);
   if (!box) return;
+  // Si no cambió nada y el cuadro ya está dibujado, no lo tocamos.
+  if (same && (box.childElementCount || !list.length)) return;
   // Si estabas viendo el final de la conversación (lo normal al leer), nos
   // quedamos pegados abajo con el mensaje nuevo. Si habías subido a leer
   // mensajes viejos, no te movemos de ahí.
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
   const prevScroll = box.scrollTop;
-  box.innerHTML = list.map((c) => `
-    <div class="cm${c.role === 'studio' ? ' studio' : ''}">
-      <button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>
-      <div><div class="who">${esc(c.from)}</div><div class="txt">${esc(c.text)}</div></div>
-      <button class="x" type="button" data-cdel="${c.id}" aria-label="${t('del')}">×</button></div>`).join('');
+  box.innerHTML = commentsHtml(list);
   box.scrollTop = atBottom ? box.scrollHeight : prevScroll;
 }
 $('#tList').addEventListener('submit', async (e) => {
