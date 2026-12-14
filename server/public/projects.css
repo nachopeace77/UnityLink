@@ -170,7 +170,8 @@ main.wide { max-width: 1080px; }
 .switch input:checked + .tr { background: rgba(255,200,87,.25); border-color: var(--amber); }
 .switch input:checked + .tr::after { left: 23px; background: var(--amber); }
 .switch .lbl b { color: var(--amber); font-weight: 600; }
-.atrk { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; padding: 13px 14px; border-radius: 12px; transition: background .15s ease, opacity .15s ease; }
+.atrk { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; padding: 13px 14px; border-radius: 12px; transition: background .15s ease, opacity .15s ease; position: relative; }
+.atrk .cmtBadge { top: 2px; right: 10px; }
 .atrk:hover { background: rgba(255,255,255,.03); }
 .atrk + .atrk { border-top: 1px solid var(--edge); border-radius: 0; }
 .atrk.dragging { opacity: .4; }

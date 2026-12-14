@@ -164,7 +164,7 @@ function renderTracks() {
   const ol = $('#tracks');
   ol.innerHTML = S.album.tracks.map((tr, i) => `
     <li class="trk${i === S.idx ? ' on' : ''}${S.cmtOpen && i !== S.idx ? ' hiddenRow' : ''}" data-i="${i}">
-      ${tr.comments ? `<span class="cmtBadge" title="${t('comments')}"><svg viewBox="0 0 24 24">${ICON.comment}</svg>${tr.comments}</span>` : ''}
+      ${tr.comments && !(S.cmtOpen && i === S.idx) ? `<span class="cmtBadge" title="${t('comments')}"><svg viewBox="0 0 24 24">${ICON.comment}</svg>${tr.comments}</span>` : ''}
       <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
       <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
         <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)]
