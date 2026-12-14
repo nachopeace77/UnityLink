@@ -98,7 +98,7 @@ async function adminApi(request, env, seg) {
     if (seg.length === 2) {
       if (m === 'GET') {
         const p = await s.getProject(id);
-        return p ? json({ ...p, commentCounts: await s.commentCounts(id) }) : json({ error: 'not_found' }, 404);
+        return p ? json({ ...p, commentCounts: await s.unreadCounts(id, 'admin') }) : json({ error: 'not_found' }, 404);
       }
       if (m === 'PATCH') { const p = await s.updateProject(id, await readJson(request)); return p ? json(p) : json({ error: 'not_found' }, 404); }
       if (m === 'DELETE') return json({ ok: await s.deleteProject(id) });
@@ -110,6 +110,11 @@ async function adminApi(request, env, seg) {
       return json(r, r.error ? 400 : 201);
     }
     if (seg[2] === 'tracks' && seg[3] && m === 'DELETE') { const p = await s.deleteTrack(id, seg[3]); return p ? json(p) : json({ error: 'not_found' }, 404); }
+    // El estudio marca como "leída" la conversación de una canción (al abrir su panel)
+    if (seg[2] === 'comments' && seg[3] && seg[4] === 'read' && m === 'POST') {
+      const ok = await s.markRead(id, seg[3], 'admin');
+      return ok ? json({ ok: true }) : json({ error: 'not_found' }, 404);
+    }
     if (seg[2] === 'comments' && seg[3]) {
       if (m === 'GET') return json(await s.comments(id, seg[3]));
       if (m === 'POST') { const c = await s.addComment(id, seg[3], await readJson(request), 'studio'); return c ? json(c, 201) : json({ error: 'bad_request' }, 400); }
@@ -191,6 +196,13 @@ export default {
       const body = await readJson(request);
       const v = await studio(env).approveByToken(m[1], m[2], body.approved !== false);
       return v ? json(v) : json({ error: 'not_found' }, 404);
+    }
+
+    // El cliente marca como "leída" la conversación de una canción (al abrir su panel)
+    m = /^\/api\/p\/([A-Za-z0-9]{16,40})\/comments\/([A-Za-z0-9]{6,20})\/read$/.exec(p);
+    if (m && request.method === 'POST') {
+      const ok = await studio(env).markReadByToken(m[1], m[2]);
+      return ok ? json({ ok: true }) : json({ error: 'not_found' }, 404);
     }
 
     // El cliente reordena las canciones de su proyecto (mismo orden que ve el estudio)

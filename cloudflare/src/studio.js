@@ -42,15 +42,23 @@ export class Studio extends DurableObject {
   // ------------------------------------------------------------ proyectos
   async listProjects() {
     const map = await this.s.list({ prefix: 'proj:' });
+    const projects = [...map.values()];
+    const byId = new Map(projects.map((p) => [p.id, p]));
     // un solo listado de todos los comentarios (de todos los proyectos) para no
-    // hacer una consulta aparte por cada proyecto de la grilla
+    // hacer una consulta aparte por cada proyecto de la grilla. Contamos solo
+    // los que el estudio todavía no "leyó" (mensajes posteriores a adminReadAt).
     const cmtMap = await this.s.list({ prefix: 'cmt:' });
     const commentTotals = {};
     for (const [k, v] of cmtMap) {
-      const pid = k.split(':')[1];
-      commentTotals[pid] = (commentTotals[pid] || 0) + (Array.isArray(v) ? v.length : 0);
+      if (!Array.isArray(v) || !v.length) continue;
+      const [, pid, trackId] = k.split(':');
+      const p = byId.get(pid);
+      const track = p && p.tracks.find((t) => t.id === trackId);
+      const readAt = (track && track.adminReadAt) || 0;
+      const unread = v.filter((c) => c.ts > readAt).length;
+      commentTotals[pid] = (commentTotals[pid] || 0) + unread;
     }
-    return [...map.values()].sort((a, b) => b.createdAt - a.createdAt).map((p) => this.summary(p, commentTotals[p.id] || 0));
+    return projects.sort((a, b) => b.createdAt - a.createdAt).map((p) => this.summary(p, commentTotals[p.id] || 0));
   }
 
   summary(p, comments = 0) {
@@ -176,7 +184,7 @@ export class Studio extends DurableObject {
     t.approvedAt = Date.now();
     p.updatedAt = Date.now();
     await this.s.put('proj:' + p.id, p);
-    return this.publicView(p, await this.commentCounts(p.id));
+    return this.publicView(p, await this.unreadCounts(p.id, 'client'));
   }
 
   // El cliente puede reordenar sus propias canciones arrastrándolas en su
@@ -190,12 +198,12 @@ export class Studio extends DurableObject {
     p.tracks = ordered;
     p.updatedAt = Date.now();
     await this.s.put('proj:' + p.id, p);
-    return this.publicView(p, await this.commentCounts(p.id));
+    return this.publicView(p, await this.unreadCounts(p.id, 'client'));
   }
 
   async viewByToken(token) {
     const p = await this.projectByToken(token);
-    return p ? this.publicView(p, await this.commentCounts(p.id)) : null;
+    return p ? this.publicView(p, await this.unreadCounts(p.id, 'client')) : null;
   }
 
   // Devuelve lo necesario para servir un archivo (el Worker lo envía desde R2)
@@ -238,6 +246,13 @@ export class Studio extends DurableObject {
     list.push(c);
     while (list.length > 300) list.shift();
     await this.s.put(key, list);
+    // quien escribe ya "leyó" la conversación hasta este mensaje (no debe
+    // contarse su propio comentario como no-leído para sí mismo)
+    const t = p.tracks.find((x) => x.id === trackId);
+    if (t) {
+      t[role === 'studio' ? 'adminReadAt' : 'clientReadAt'] = c.ts;
+      await this.s.put('proj:' + projectId, p);
+    }
     return c;
   }
 
@@ -258,6 +273,45 @@ export class Studio extends DurableObject {
     const out = {};
     for (const [k, v] of map) out[k.split(':')[2]] = v.length;
     return out;
+  }
+
+  // Conteo de mensajes "no leídos" por canción, según quién mira (estudio o
+  // cliente). Cada canción guarda su propia marca de "leído hasta" para cada
+  // lado (adminReadAt / clientReadAt); un mensaje cuenta como no-leído si es
+  // más nuevo que esa marca. Al abrir la sección de comentarios se llama a
+  // markRead() y la marca avanza, así que al cerrar y volver a abrir sin
+  // mensajes nuevos el contador sigue en 0 (no vuelve a mostrar el total).
+  async unreadCounts(projectId, viewer) {
+    const p = await this.getProject(projectId);
+    if (!p) return {};
+    const map = await this.s.list({ prefix: `cmt:${projectId}:` });
+    const field = viewer === 'admin' ? 'adminReadAt' : 'clientReadAt';
+    const out = {};
+    for (const [k, v] of map) {
+      const trackId = k.split(':')[2];
+      const t = p.tracks.find((x) => x.id === trackId);
+      const readAt = (t && t[field]) || 0;
+      out[trackId] = Array.isArray(v) ? v.filter((c) => c.ts > readAt).length : 0;
+    }
+    return out;
+  }
+
+  // Marca una canción como "leída" por el estudio o por el cliente (se llama
+  // al abrir el panel de comentarios de esa canción en cada sección).
+  async markRead(projectId, trackId, viewer) {
+    const p = await this.getProject(projectId);
+    if (!p) return null;
+    const t = p.tracks.find((x) => x.id === trackId);
+    if (!t) return null;
+    t[viewer === 'admin' ? 'adminReadAt' : 'clientReadAt'] = Date.now();
+    await this.s.put('proj:' + projectId, p);
+    return true;
+  }
+
+  async markReadByToken(token, trackId) {
+    const p = await this.projectByToken(token);
+    if (!p || !p.tracks.some((t) => t.id === trackId)) return null;
+    return this.markRead(p.id, trackId, 'client');
   }
 
   // ------------------------------------------------------------ actividad reciente (para la app de escritorio)

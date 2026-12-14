@@ -429,9 +429,16 @@ $('#tList').addEventListener('click', async (e) => {
     audio.play().catch(() => {});
     return;
   }
+  const row = e.target.closest('.atrk');
   const b = e.target.closest('[data-act]');
-  if (!b || b.tagName === 'INPUT') return;
-  const row = b.closest('.atrk');
+  if (!b || b.tagName === 'INPUT') {
+    // Clic en cualquier parte de la fila que no sea el título (se edita
+    // normalmente, como cualquier campo de texto) ni el panel de comentarios
+    // abierto: reproduce esa canción, y si ya se está reproduciendo, la pausa.
+    const isTitleClick = b && b.tagName === 'INPUT';
+    if (!isTitleClick && row && !e.target.closest('[data-com]') && !e.target.closest('[data-drag]')) playTrack(row.dataset.id);
+    return;
+  }
   const id = row.dataset.id;
   const ids = S.p.tracks.map((x) => x.id);
   const i = ids.indexOf(id);
@@ -441,6 +448,13 @@ $('#tList').addEventListener('click', async (e) => {
   if (act === 'chat') {
     const opening = !S.open[id];
     if (S.open[id]) delete S.open[id]; else S.open[id] = true;
+    // Al abrir, esa canción queda "leída" para el estudio: apagamos el
+    // contador al toque (sin esperar la respuesta del servidor) y avisamos
+    // al backend para que no vuelva a aparecer hasta que llegue un mensaje nuevo.
+    if (opening) {
+      if (S.p.commentCounts) S.p.commentCounts[id] = 0;
+      api(`/api/admin/projects/${S.p.id}/comments/${id}/read`, { method: 'POST' }).catch(() => {});
+    }
     renderTracks();
     // Si se acaba de abrir, llevamos el cuadro de comentarios a la vista para
     // que el reproductor fijo de abajo no lo tape (igual que Samply).

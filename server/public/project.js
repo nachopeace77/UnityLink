@@ -206,8 +206,25 @@ function placeCommentsPanel() {
 }
 
 function toggleComments(i) {
-  if (i === S.idx) { S.cmtOpen = !S.cmtOpen; renderTracks(); }
-  else { S.cmtOpen = true; select(i, false); }
+  if (i === S.idx) {
+    S.cmtOpen = !S.cmtOpen;
+    if (S.cmtOpen) markCommentsRead(i);
+    renderTracks();
+  } else {
+    S.cmtOpen = true;
+    markCommentsRead(i);
+    select(i, false);
+  }
+}
+
+// Al abrir el panel de comentarios de una canción queda "leída" para el
+// cliente: apagamos el contador al toque y avisamos al backend para que no
+// vuelva a aparecer hasta que llegue un mensaje nuevo.
+function markCommentsRead(i) {
+  const tr = S.album && S.album.tracks[i];
+  if (!tr) return;
+  tr.comments = 0;
+  fetch(`/api/p/${token}/comments/${tr.id}/read`, { method: 'POST' }).catch(() => {});
 }
 
 // Actualiza solo el ícono de play/pausa de cada fila (sin reconstruir toda la
