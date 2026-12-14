@@ -13,7 +13,7 @@ const I18N = {
     chat_ph: 'Ej. sube un poco la voz en el coro', name_ph: 'Tu nombre', send: 'Enviar', studio: 'Estudio',
     empty: 'Aún no hay comentarios en esta canción. Escribe lo que quieras cambiar: queda marcado en el minuto exacto.',
     lock_title: 'Descarga deshabilitada', lock_text: 'La descarga se activará de forma automática al completarse el pago correspondiente.',
-    ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', unlocked: 'Descarga disponible', comment_btn: 'Comentario',
+    ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', unlocked: 'Descarga disponible', comment_btn: 'Comentario', auto_on: 'Reproducción continua: activada (pasa sola a la siguiente canción)', auto_off: 'Reproducción continua: desactivada (se detiene al terminar cada canción)', auto_toast_on: 'Reproducción continua activada', auto_toast_off: 'Reproducción continua desactivada',
     comments: 'Comentarios', reorder_hint: 'Mantené apretado el clic derecho y arrastrá para reordenar',
     need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
     err: 'No se pudo enviar. Revisa tu conexión.', play_err: 'Este navegador no puede reproducir este formato.',
@@ -30,7 +30,7 @@ const I18N = {
     chat_ph: 'e.g. bring the vocal up a little in the chorus', name_ph: 'Your name', send: 'Send', studio: 'Studio',
     empty: 'No comments on this song yet. Write what you would like changed: it is stamped with the exact time.',
     lock_title: 'Download disabled', lock_text: 'The download will activate automatically once payment is completed.',
-    ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', unlocked: 'Download available', comment_btn: 'Comment',
+    ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', unlocked: 'Download available', comment_btn: 'Comment', auto_on: 'Continuous play: on (moves to the next song automatically)', auto_off: 'Continuous play: off (stops at the end of each song)', auto_toast_on: 'Continuous play on', auto_toast_off: 'Continuous play off',
     comments: 'Comments', reorder_hint: 'Hold the right-click and drag to reorder',
     need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
     err: 'Could not send. Check your connection.', play_err: 'This browser cannot play this format.',
@@ -42,6 +42,7 @@ const I18N = {
   },
 };
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
+let AUTO = store.get('ul_autoplay') === '1'; // reproducción continua (apagada por defecto)
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
 const token = (location.pathname.match(/\/p\/([A-Za-z0-9]{16,40})/) || [])[1];
@@ -75,6 +76,7 @@ function applyLanguage() {
   for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
   for (const s of document.querySelectorAll('#langBtn span')) s.classList.toggle('on', s.dataset.l === LANG);
   $('#cmtList').dataset.empty = t('empty');
+  renderAuto();
   if (S.album) { renderMeta(); renderTracks(); renderComments(); }
 }
 $('#langBtn').addEventListener('click', () => { LANG = LANG === 'es' ? 'en' : 'es'; store.set('ul_lang', LANG); applyLanguage(); });
@@ -369,7 +371,26 @@ $('#volBtn').addEventListener('click', () => {
 
 audio.addEventListener('play', setPlayIcon);
 audio.addEventListener('pause', setPlayIcon);
-audio.addEventListener('ended', () => { if (S.idx < S.album.tracks.length - 1) select(S.idx + 1, true); else setPlayIcon(); });
+audio.addEventListener('ended', () => { if (AUTO && S.idx < S.album.tracks.length - 1) select(S.idx + 1, true); else setPlayIcon(); });
+// ------------------------------------------------------------ reproducción continua
+// Apagada por defecto: al terminar una canción se detiene. Con el botón 🔁
+// prendido, pasa sola a la siguiente. Se recuerda en este navegador.
+function renderAuto() {
+  const b = $('#autoBtn');
+  if (!b) return;
+  b.classList.toggle('on', AUTO);
+  b.setAttribute('aria-pressed', AUTO ? 'true' : 'false');
+  b.title = t(AUTO ? 'auto_on' : 'auto_off');
+  b.setAttribute('aria-label', b.title);
+}
+$('#autoBtn').addEventListener('click', () => {
+  AUTO = !AUTO;
+  store.set('ul_autoplay', AUTO ? '1' : '0');
+  renderAuto();
+  toast(t(AUTO ? 'auto_toast_on' : 'auto_toast_off'));
+});
+renderAuto();
+
 audio.addEventListener('error', () => { if (audio.src) toast(t('play_err')); });
 audio.addEventListener('loadedmetadata', () => {
   const tr = S.album.tracks[S.idx];

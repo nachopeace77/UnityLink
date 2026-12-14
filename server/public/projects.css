@@ -220,6 +220,11 @@ main.wide { max-width: 1080px; }
 .comBox { grid-column: 1 / -1; background: var(--bg2); border-radius: 12px; padding: 12px; scroll-margin-bottom: 110px; }
 .comBox .cm { background: var(--bg); }
 
+/* Botón de reproducción continua: apagado = gris; prendido = menta con punto */
+.autoBtn { position: relative; color: var(--dim); }
+.autoBtn.on { color: var(--mint); border-color: rgba(46,242,201,.6); background: rgba(46,242,201,.08); }
+.autoBtn.on::after { content: ''; position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--mint); }
+
 @media (max-width: 720px) {
   .hero { grid-template-columns: 1fr; gap: 18px; margin-top: 2vh; }
   .hero .cover { max-width: 300px; }

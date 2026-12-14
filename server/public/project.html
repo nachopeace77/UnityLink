@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Allura&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=20261214o">
-<link rel="stylesheet" href="/projects.css?v=20261214o">
+<link rel="stylesheet" href="/style.css?v=20261214p">
+<link rel="stylesheet" href="/projects.css?v=20261214p">
 </head>
 <body>
 <div class="bg"><div class="glow g1"></div><div class="glow g2"></div><div class="grain"></div></div>
@@ -90,6 +90,7 @@
         <button class="iconBtn plain" id="prev" type="button" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 18V6l-8.5 6zM21 18V6l-8.5 6z"/></svg></button>
         <button class="play" id="playBtn" type="button" aria-label="Play"><svg id="playIco" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>
         <button class="iconBtn plain" id="next" type="button" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 6v12l8.5-6zM3 6v12l8.5-6z"/></svg></button>
+        <button class="iconBtn plain autoBtn" id="autoBtn" type="button" aria-pressed="false" title="Reproducción continua"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       </div>
       <span class="time" id="cur">00:00</span>
       <div class="seek" id="seek"><canvas id="wave"></canvas><div id="pins"></div></div>
@@ -126,6 +127,6 @@
     if (m) document.getElementById('manifestLink').href = '/p/' + m[1] + '/manifest.webmanifest';
   })();
 </script>
-<script src="/project.js?v=20261214o" type="module"></script>
+<script src="/project.js?v=20261214p" type="module"></script>
 </body>
 </html>

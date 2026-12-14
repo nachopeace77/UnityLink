@@ -27,7 +27,7 @@ const I18N = {
     confirm_track: '¿Borrar esta canción y sus comentarios? No se puede deshacer.', saved: 'Guardado',
     hashing: 'Preparando verificación…', uploading: 'Subiendo', checking: 'Verificando…', done: 'Subido y verificado', failed: 'Error',
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
-    up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', leave: 'Hay subidas en curso. ¿Salir igual?',
+    up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', auto_on: 'Reproducción continua: activada (pasa sola a la siguiente canción)', auto_off: 'Reproducción continua: desactivada (se detiene al terminar cada canción)', auto_toast_on: 'Reproducción continua activada', auto_toast_off: 'Reproducción continua desactivada', leave: 'Hay subidas en curso. ¿Salir igual?',
     reorder: 'Arrastra para reordenar',
     cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
     dl_nav: 'Descargas', dl_eyebrow: 'SOLO PARA TI', dl_title: 'Descargas',
@@ -53,7 +53,7 @@ const I18N = {
     confirm_track: 'Delete this song and its comments? This cannot be undone.', saved: 'Saved',
     hashing: 'Preparing verification…', uploading: 'Uploading', checking: 'Verifying…', done: 'Uploaded and verified', failed: 'Error',
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
-    up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', leave: 'Uploads are in progress. Leave anyway?',
+    up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', auto_on: 'Continuous play: on (moves to the next song automatically)', auto_off: 'Continuous play: off (stops at the end of each song)', auto_toast_on: 'Continuous play on', auto_toast_off: 'Continuous play off', leave: 'Uploads are in progress. Leave anyway?',
     reorder: 'Drag to reorder',
     cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
     dl_nav: 'Downloads', dl_eyebrow: 'JUST FOR YOU', dl_title: 'Downloads',
@@ -63,6 +63,7 @@ const I18N = {
   },
 };
 let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en') return s; return (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'; })();
+let AUTO = store.get('ul_autoplay') === '1'; // reproducción continua (apagada por defecto)
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
 const S = { projects: [], p: null, open: {}, uploading: 0, playing: null, comments: {} };
@@ -103,6 +104,7 @@ function applyLanguage() {
   document.documentElement.lang = LANG;
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const s of document.querySelectorAll('#langBtn span')) s.classList.toggle('on', s.dataset.l === LANG);
+  renderAuto();
   if (!$('#list').classList.contains('hidden')) renderList();
   if (S.p && !$('#project').classList.contains('hidden')) renderProject();
 }
@@ -441,8 +443,27 @@ audio.addEventListener('pause', setPlayIcon);
 audio.addEventListener('ended', () => {
   const ids = S.p.tracks.map((x) => x.id);
   const i = ids.indexOf(S.playing);
-  if (i > -1 && i < ids.length - 1) playTrack(ids[i + 1]); else setPlayIcon();
+  if (AUTO && i > -1 && i < ids.length - 1) playTrack(ids[i + 1]); else setPlayIcon();
 });
+// ------------------------------------------------------------ reproducción continua
+// Apagada por defecto: al terminar una canción se detiene. Con el botón 🔁
+// prendido, pasa sola a la siguiente. Se recuerda en este navegador.
+function renderAuto() {
+  const b = $('#autoBtn');
+  if (!b) return;
+  b.classList.toggle('on', AUTO);
+  b.setAttribute('aria-pressed', AUTO ? 'true' : 'false');
+  b.title = t(AUTO ? 'auto_on' : 'auto_off');
+  b.setAttribute('aria-label', b.title);
+}
+$('#autoBtn').addEventListener('click', () => {
+  AUTO = !AUTO;
+  store.set('ul_autoplay', AUTO ? '1' : '0');
+  renderAuto();
+  toast(t(AUTO ? 'auto_toast_on' : 'auto_toast_off'));
+});
+renderAuto();
+
 audio.addEventListener('timeupdate', () => {
   const d = audio.duration || 0;
   $('#cur').textContent = fmt(audio.currentTime);
