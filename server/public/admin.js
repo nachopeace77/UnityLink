@@ -770,7 +770,13 @@ setInterval(async () => {
     const editing = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
     if (editing) return;
     if (!$('#list').classList.contains('hidden')) {
-      S.projects = await api('/api/admin/projects');
+      const freshList = await api('/api/admin/projects');
+      const stillNotEditingList = !(document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA'));
+      if (!stillNotEditingList) return;
+      // Si no cambió nada, no reconstruimos las tarjetas: evita el parpadeo
+      // al refrescar la lista de proyectos cada 8s.
+      if (JSON.stringify(freshList) === JSON.stringify(S.projects)) return;
+      S.projects = freshList;
       renderList();
     } else if (S.p && !$('#project').classList.contains('hidden') && S.uploading === 0) {
       const fresh = await api(`/api/admin/projects/${S.p.id}`);
