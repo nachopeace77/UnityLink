@@ -402,13 +402,21 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Comentarios
+let cmtsForTrack = null;
 async function loadComments() {
   const tr = S.album.tracks[S.idx];
-  S.comments = [];
-  renderComments();
+  // Si cambiamos de canción, sí arrancamos de cero (los comentarios viejos
+  // no son de esta canción). Si es solo el refresco automático sobre la
+  // misma canción, no borramos nada: eso es lo que causaba el parpadeo.
+  if (cmtsForTrack !== tr.id) { S.comments = []; cmtsForTrack = tr.id; renderComments(); }
   try {
     const r = await fetch(`/api/p/${token}/comments/${tr.id}`);
-    if (r.ok && S.album.tracks[S.idx] === tr) { S.comments = await r.json(); renderComments(); }
+    if (r.ok && S.album.tracks[S.idx] === tr) {
+      const fresh = await r.json();
+      if (JSON.stringify(fresh) === JSON.stringify(S.comments)) return;
+      S.comments = fresh;
+      renderComments();
+    }
   } catch (_) {}
 }
 
@@ -419,12 +427,16 @@ function renderPins() {
 
 function renderComments() {
   const list = $('#cmtList');
+  // Si estabas leyendo mensajes viejos (scrolleado hacia arriba), no te
+  // movemos de ahí; solo saltamos al final si ya estabas al final.
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
+  const prevScroll = list.scrollTop;
   list.innerHTML = S.comments.map((c) => `
     <div class="cm${c.role === 'studio' ? ' studio' : ''}">
       <button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>
       <div><div class="who">${esc(c.role === 'studio' ? t('studio') : c.from)}</div><div class="txt">${esc(c.text)}</div></div>
     </div>`).join('');
-  list.scrollTop = list.scrollHeight;
+  list.scrollTop = atBottom ? list.scrollHeight : prevScroll;
   renderPins();
 }
 $('#cmtList').addEventListener('click', (e) => {
@@ -529,6 +541,9 @@ setInterval(async () => {
     const r = await fetch(`/api/p/${token}`);
     if (!r.ok) return;
     const fresh = await r.json();
+    // Si no cambió nada, no volvemos a dibujar: evita el parpadeo de
+    // reconstruir la lista de canciones cada 8s sin necesidad.
+    if (JSON.stringify(fresh) === JSON.stringify(S.album)) return;
     // si cambió el orden de las canciones (acá o desde el estudio), seguimos
     // apuntando a la misma canción que estaba sonando, no a su índice viejo
     const playingId = S.idx >= 0 && S.album.tracks[S.idx] ? S.album.tracks[S.idx].id : null;
