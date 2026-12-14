@@ -31,7 +31,7 @@ main.wide { max-width: 1080px; }
 .cmtBtn svg { width: 14px; height: 14px; flex: none; }
 .cmtBtn:hover { border-color: rgba(46,242,201,.6); color: var(--text); }
 .cmtBtn.on { background: rgba(46,242,201,.14); border-color: rgba(46,242,201,.5); color: var(--mint); }
-.lockBadge { width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.lockBadge { width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex: none; background: transparent; }
 .lockBadge svg { width: 15px; height: 15px; }
 .lockBadge.locked { color: var(--dim); }
 .lockBadge.unlocked { color: var(--mint); }
@@ -156,12 +156,24 @@ main.wide { max-width: 1080px; }
 .switch input:checked + .tr { background: rgba(255,200,87,.25); border-color: var(--amber); }
 .switch input:checked + .tr::after { left: 23px; background: var(--amber); }
 .switch .lbl b { color: var(--amber); font-weight: 600; }
-.atrk { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; padding: 13px 14px; border-radius: 12px; transition: background .15s ease; }
+.atrk { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; padding: 13px 14px; border-radius: 12px; transition: background .15s ease, opacity .15s ease; }
 .atrk:hover { background: rgba(255,255,255,.03); }
 .atrk + .atrk { border-top: 1px solid var(--edge); border-radius: 0; }
+.atrk.dragging { opacity: .4; }
+.atrk.dragOver { background: rgba(46,242,201,.08); outline: 1.5px dashed rgba(46,242,201,.6); outline-offset: -1px; }
+.numWrap { display: flex; align-items: center; gap: 4px; }
+.dragHandle { width: 16px; height: 30px; display: flex; align-items: center; justify-content: center; color: var(--dim); cursor: grab; flex: none; touch-action: none; }
+.dragHandle svg { width: 14px; height: 14px; }
+.dragHandle:hover { color: var(--text); }
+.dragHandle:active { cursor: grabbing; }
 .atrk .n { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.05);
-  font-variant-numeric: tabular-nums; }
+  font-variant-numeric: tabular-nums; flex: none; }
+.atrk .n.playNum { border: none; color: var(--dim); cursor: pointer; font: inherit; font-weight: 600; transition: background .15s ease, color .15s ease; }
+.atrk .n.playNum:hover { background: rgba(46,242,201,.16); color: var(--mint); }
 .atrk .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.atrk .tools .lockBadge { cursor: pointer; border: 1px solid transparent; }
+.atrk .tools .lockBadge:hover:not(:disabled) { border-color: rgba(255,255,255,.18); }
+.atrk .tools .lockBadge:disabled { cursor: not-allowed; opacity: .55; }
 .atrk input.title { padding: 8px 10px; font-size: 15px; background: transparent; border-color: transparent; }
 .atrk input.title:focus, .atrk input.title:hover { border-color: var(--edge); background: var(--bg2); }
 .ok { color: var(--mint); font-size: 12.5px; font-weight: 600; letter-spacing: .06em; }
@@ -207,7 +219,7 @@ main.wide { max-width: 1080px; }
   #project, #album { padding-bottom: 150px; }
   .edit { grid-template-columns: 1fr; }
   .edit .coverPick { max-width: 240px; }
-  .atrk { grid-template-columns: 26px 1fr; }
+  .atrk { grid-template-columns: 48px 1fr; }
   .atrk .tools { grid-column: 1 / -1; justify-content: flex-start; }
   .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .newCard { min-height: 200px; }

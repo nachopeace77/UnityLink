@@ -28,6 +28,7 @@ const I18N = {
     hashing: 'Preparando verificación…', uploading: 'Subiendo', checking: 'Verificando…', done: 'Subido y verificado', failed: 'Error',
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
     up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', leave: 'Hay subidas en curso. ¿Salir igual?',
+    reorder: 'Arrastra para reordenar',
     recalc: 'Calcular LUFS/RMS', recalc_doing: 'Calculando…', recalc_done: 'LUFS/RMS calculado', recalc_err: 'No se pudo calcular',
     cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
     dl_nav: 'Descargas', dl_eyebrow: 'SOLO PARA TI', dl_title: 'Descargas',
@@ -54,6 +55,7 @@ const I18N = {
     hashing: 'Preparing verification…', uploading: 'Uploading', checking: 'Verifying…', done: 'Uploaded and verified', failed: 'Error',
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
     up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', leave: 'Uploads are in progress. Leave anyway?',
+    reorder: 'Drag to reorder',
     recalc: 'Calculate LUFS/RMS', recalc_doing: 'Calculating…', recalc_done: 'LUFS/RMS calculated', recalc_err: 'Could not calculate',
     cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
     dl_nav: 'Downloads', dl_eyebrow: 'JUST FOR YOU', dl_title: 'Downloads',
@@ -66,6 +68,7 @@ let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en'
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
 const S = { projects: [], p: null, open: {}, uploading: 0, playing: null, comments: {} };
+let dragId = null; // id de la canción que se está arrastrando para reordenar
 const audio = new Audio();
 audio.preload = 'metadata';
 const ICON = {
@@ -81,6 +84,7 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>',
   gauge: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a9 9 0 0 0-9 9c0 2.4.98 4.58 2.56 6.15l1.41-1.41A6.98 6.98 0 0 1 5 12a7 7 0 0 1 14 0 6.98 6.98 0 0 1-1.97 4.74l1.41 1.41A9 9 0 0 0 12 3zm-.5 4v5.5l4 2.4-.75 1.23-4.75-2.86V7z"/></svg>',
+  grip: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6" fill="currentColor"/><circle cx="9" cy="12" r="1.6" fill="currentColor"/><circle cx="9" cy="18" r="1.6" fill="currentColor"/><circle cx="15" cy="6" r="1.6" fill="currentColor"/><circle cx="15" cy="12" r="1.6" fill="currentColor"/><circle cx="15" cy="18" r="1.6" fill="currentColor"/></svg>',
 };
 
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); $(id).classList.remove('hidden'); window.scrollTo(0, 0); }
@@ -215,22 +219,23 @@ function renderTracks() {
       typeof tr.rms === 'number' ? `<span class="pill spec">${tr.rms.toFixed(1)} dB RMS</span>` : '',
       tr.approved ? `<span class="pill approvedPill">✓ ${t('approved_by_client')}</span>` : '',
     ].filter(Boolean).join('');
+    const playingHere = S.playing === tr.id && !audio.paused;
     return `
-    <div class="atrk" data-id="${tr.id}">
-      <span class="n muted center" style="font-weight:600">${i + 1}</span>
+    <div class="atrk${dragId === tr.id ? ' dragging' : ''}" data-id="${tr.id}">
+      <div class="numWrap">
+        <span class="dragHandle" draggable="true" data-drag="${tr.id}" title="${t('reorder')}" aria-label="${t('reorder')}">${ICON.grip}</span>
+        <button class="n playNum" data-act="play" type="button" title="${t('listen')}">${playingHere ? ICON.pause.replace('<svg', '<svg width="15" height="15"') : i + 1}</button>
+      </div>
       <div class="grow">
         <input class="title" value="${esc(tr.title)}" data-act="title" maxlength="160">
         <div class="aMeta">${pills}</div>
       </div>
       <div class="tools">
-        <button class="btn small${eff ? '' : ' ghost'}" data-act="lock" type="button" ${p.locked ? 'disabled title="' + t('lock_all_on').replace(/<[^>]+>/g, '') + '"' : ''}
-          style="${eff ? 'color:var(--amber);border-color:var(--amber)' : 'color:var(--mint)'}">${eff ? ICON.lock.replace('<svg', '<svg width="14" height="14"') : ICON.unlock.replace('<svg', '<svg width="14" height="14"')} ${p.locked ? t('by_project') : tr.locked ? t('lockd') : t('free')}</button>
+        <button class="lockBadge ${eff ? 'locked' : 'unlocked'}" data-act="lock" type="button" ${p.locked ? 'disabled' : ''}
+          title="${p.locked ? t('by_project').replace(/<[^>]+>/g, '') : tr.locked ? t('lockd') : t('free')}">${eff ? ICON.lock : ICON.unlock}</button>
         ${typeof tr.lufs !== 'number' || typeof tr.rms !== 'number' ? `<button class="iconBtn" data-act="analyze" type="button" title="${t('recalc')}">${ICON.gauge}</button>` : ''}
         <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>${counts[tr.id] ? `<span class="chip" style="margin:0">${counts[tr.id]}</span>` : ''}
-        <button class="iconBtn" data-act="play" type="button" title="${t('listen')}">${S.playing === tr.id ? ICON.pause : ICON.play}</button>
         <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
-        <button class="iconBtn" data-act="up" type="button" title="${t('up')}" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button>
-        <button class="iconBtn" data-act="down" type="button" title="${t('down')}" ${i === p.tracks.length - 1 ? 'disabled' : ''}>${ICON.down}</button>
         <button class="iconBtn danger" data-act="del" type="button" title="${t('del')}">${ICON.trash}</button>
       </div>
       ${S.open[tr.id] ? `<div class="comBox" data-com="${tr.id}"><div class="cmtList" data-empty="${t('no_comments')}"></div>
@@ -423,8 +428,6 @@ $('#tList').addEventListener('click', async (e) => {
     }
     return;
   }
-  if (act === 'up' && i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; return patch({ order: ids }, true); }
-  if (act === 'down' && i < ids.length - 1) { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; return patch({ order: ids }, true); }
   if (act === 'chat') {
     const opening = !S.open[id];
     if (S.open[id]) delete S.open[id]; else S.open[id] = true;
@@ -444,6 +447,49 @@ $('#tList').addEventListener('click', async (e) => {
     renderProject();
   }
 });
+
+// Reordenar canciones arrastrando el asa (⠿) de cada fila, en vez de flechas.
+$('#tList').addEventListener('dragstart', (e) => {
+  const h = e.target.closest('[data-drag]');
+  if (!h) return;
+  dragId = h.dataset.drag;
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', dragId); } catch (_) {}
+  h.closest('.atrk')?.classList.add('dragging');
+});
+$('#tList').addEventListener('dragover', (e) => {
+  if (!dragId) return;
+  const row = e.target.closest('.atrk');
+  if (!row || row.dataset.id === dragId) return;
+  e.preventDefault();
+  for (const r of document.querySelectorAll('.atrk.dragOver')) r.classList.remove('dragOver');
+  row.classList.add('dragOver');
+});
+$('#tList').addEventListener('dragleave', (e) => {
+  const row = e.target.closest('.atrk');
+  if (row && !row.contains(e.relatedTarget)) row.classList.remove('dragOver');
+});
+$('#tList').addEventListener('drop', async (e) => {
+  if (!dragId) return;
+  const row = e.target.closest('.atrk');
+  for (const r of document.querySelectorAll('.atrk.dragOver')) r.classList.remove('dragOver');
+  const from = dragId;
+  dragId = null;
+  if (!row || row.dataset.id === from) return;
+  e.preventDefault();
+  const ids = S.p.tracks.map((x) => x.id);
+  const i = ids.indexOf(from), j = ids.indexOf(row.dataset.id);
+  if (i === -1 || j === -1) return;
+  ids.splice(j, 0, ids.splice(i, 1)[0]);
+  S.p.tracks.splice(j, 0, S.p.tracks.splice(i, 1)[0]);
+  renderTracks();
+  await patch({ order: ids }, true);
+});
+$('#tList').addEventListener('dragend', () => {
+  dragId = null;
+  for (const r of document.querySelectorAll('.atrk.dragging, .atrk.dragOver')) r.classList.remove('dragging', 'dragOver');
+});
+
 $('#tList').addEventListener('change', (e) => {
   if (e.target.dataset.act !== 'title') return;
   const id = e.target.closest('.atrk').dataset.id;
