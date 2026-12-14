@@ -27,7 +27,7 @@ const I18N = {
     confirm_track: '¿Borrar esta canción y sus comentarios? No se puede deshacer.', saved: 'Guardado',
     hashing: 'Preparando verificación…', uploading: 'Subiendo', checking: 'Verificando…', done: 'Subido y verificado', failed: 'Error',
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
-    up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', auto_on: 'Reproducción continua: activada (pasa sola a la siguiente canción)', auto_off: 'Reproducción continua: desactivada (se detiene al terminar cada canción)', auto_toast_on: 'Reproducción continua activada', auto_toast_off: 'Reproducción continua desactivada', leave: 'Hay subidas en curso. ¿Salir igual?',
+    up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', lufs_tip: 'Loudness integrada (LUFS-I, ITU-R BS.1770 / EBU R128)', lufs_measuring: 'midiendo LUFS…', auto_on: 'Reproducción continua: activada (pasa sola a la siguiente canción)', auto_off: 'Reproducción continua: desactivada (se detiene al terminar cada canción)', auto_toast_on: 'Reproducción continua activada', auto_toast_off: 'Reproducción continua desactivada', leave: 'Hay subidas en curso. ¿Salir igual?',
     reorder: 'Arrastra para reordenar',
     cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
     dl_nav: 'Descargas', dl_eyebrow: 'SOLO PARA TI', dl_title: 'Descargas',
@@ -53,7 +53,7 @@ const I18N = {
     confirm_track: 'Delete this song and its comments? This cannot be undone.', saved: 'Saved',
     hashing: 'Preparing verification…', uploading: 'Uploading', checking: 'Verifying…', done: 'Uploaded and verified', failed: 'Error',
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
-    up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', auto_on: 'Continuous play: on (moves to the next song automatically)', auto_off: 'Continuous play: off (stops at the end of each song)', auto_toast_on: 'Continuous play on', auto_toast_off: 'Continuous play off', leave: 'Uploads are in progress. Leave anyway?',
+    up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', lufs_tip: 'Integrated loudness (LUFS-I, ITU-R BS.1770 / EBU R128)', lufs_measuring: 'measuring LUFS…', auto_on: 'Continuous play: on (moves to the next song automatically)', auto_off: 'Continuous play: off (stops at the end of each song)', auto_toast_on: 'Continuous play on', auto_toast_off: 'Continuous play off', leave: 'Uploads are in progress. Leave anyway?',
     reorder: 'Drag to reorder',
     cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
     dl_nav: 'Downloads', dl_eyebrow: 'JUST FOR YOU', dl_title: 'Downloads',
@@ -184,6 +184,7 @@ async function openProject(id) {
   S.p = await api(`/api/admin/projects/${id}`);
   renderProject();
   show('#project');
+  remeasureLufs();
 }
 
 function link() { return `${location.origin}/p/${S.p.token}`; }
@@ -204,6 +205,41 @@ function renderProject() {
 }
 
 function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz` : ''; }
+
+// LUFS integrados (como la columna "LUFS - I" de Samply), al lado del peso.
+// Solo mostramos valores medidos con el método actual; si la canción se
+// subió con la medición vieja, se recalcula sola en segundo plano.
+function lufsPill(tr) {
+  if (tr.lufsV === LUFS_V && Number.isFinite(tr.lufs) && tr.lufs > -70)
+    return `<span class="pill lufsPill" title="${t('lufs_tip')}">${tr.lufs.toFixed(1)} LUFS</span>`;
+  if (lufsBusy === tr.id) return `<span class="pill lufsPill busy" title="${t('lufs_tip')}">${t('lufs_measuring')}</span>`;
+  return '';
+}
+
+let lufsBusy = null;            // canción que se está midiendo ahora
+const lufsTried = new Set();    // no reintentar en esta sesión si falló
+async function remeasureLufs() {
+  if (lufsBusy || !S.p) return;
+  const pid = S.p.id;
+  const tr = S.p.tracks.find((x) => x.lufsV !== LUFS_V && !lufsTried.has(x.id));
+  if (!tr || S.uploading > 0) return;
+  lufsBusy = tr.id;
+  lufsTried.add(tr.id);
+  renderTracks();
+  try {
+    const r = await fetch(`/media/admin/${pid}/${tr.id}`, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('media');
+    const a = await analyzeAudio(await r.blob());
+    if (Number.isFinite(a.lufs) && a.lufs > -100) {
+      const lufs = Math.round(a.lufs * 10) / 10;
+      await api(`/api/admin/projects/${pid}`, { method: 'PATCH', body: { tracks: { [tr.id]: { lufs, lufsV: LUFS_V } } } });
+      const local = S.p && S.p.id === pid && S.p.tracks.find((x) => x.id === tr.id);
+      if (local) { local.lufs = lufs; local.lufsV = LUFS_V; }
+    }
+  } catch (_) {}
+  lufsBusy = null;
+  if (S.p && S.p.id === pid && !$('#project').classList.contains('hidden')) { renderTracks(); remeasureLufs(); }
+}
 
 function renderTracks() {
   const p = S.p;
@@ -230,6 +266,7 @@ function renderTracks() {
       `<span class="pill">${esc(tr.format)}</span>`,
       fmtHz(tr.sampleRate) ? `<span class="pill">${fmtHz(tr.sampleRate)}</span>` : '',
       `<span class="pill">${mb(tr.size)}</span>`,
+      lufsPill(tr),
       `<span class="pill ok" title="${t('verified')}">✓</span>`,
       tr.approved ? `<span class="pill approvedPill">✓ ${t('approved_by_client')}</span>` : '',
     ].filter(Boolean).join('');
@@ -684,35 +721,71 @@ function computePeaks(audioBuf, n = WAVE_PEAKS) {
 // también los pasajes mucho más bajos que el resto (gate relativo, -10 LU
 // por debajo del promedio) para que esos tramos no tiren el número hacia
 // abajo. El resultado es un único valor fijo para todo el tema.
-function gatedIntegratedLoudness(buf) {
-  const sr = buf.sampleRate;
-  const blockSize = Math.round(0.4 * sr);
-  const hop = Math.round(0.1 * sr); // 75% de solape
-  const chans = [];
-  for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c));
-  const total = buf.length;
-  if (!chans.length || total < blockSize) return -100;
-  const blockPowers = [];
-  for (let start = 0; start + blockSize <= total; start += hop) {
-    let power = 0; // suma de la energía media de cada canal (peso 1.0 en L/R/mono)
-    for (let c = 0; c < chans.length; c++) {
-      const d = chans[c];
-      let sumSq = 0;
-      for (let i = start; i < start + blockSize; i++) sumSq += d[i] * d[i];
-      power += sumSq / blockSize;
-    }
-    blockPowers.push(power);
+// Versión del método de medición. 2 = filtro K exacto de BS.1770 (abajo).
+// La versión 1 usaba filtros del navegador (BiquadFilter) que interpretan
+// la Q de otra forma y daban ~0.7 LU de más (ej: -6.9 en vez de -7.6).
+const LUFS_V = 2;
+
+// Filtro K (ITU-R BS.1770-4) con los coeficientes exactos del estándar,
+// recalculados para la frecuencia de muestreo del archivo: un estante de
+// agudos (+4 dB) seguido de un pasa-altos (~38 Hz). Se aplica en precisión
+// doble, muestra por muestra, igual que los medidores de referencia.
+function kWeightCoeffs(fs) {
+  let f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
+  let K = Math.tan(Math.PI * f0 / fs);
+  const Vh = Math.pow(10, G / 20), Vb = Math.pow(Vh, 0.4996667741545416);
+  let a0 = 1 + K / Q + K * K;
+  const shelf = { b0: (Vh + Vb * K / Q + K * K) / a0, b1: 2 * (K * K - Vh) / a0, b2: (Vh - Vb * K / Q + K * K) / a0,
+                  a1: 2 * (K * K - 1) / a0, a2: (1 - K / Q + K * K) / a0 };
+  f0 = 38.13547087602444; Q = 0.5003270373238773; K = Math.tan(Math.PI * f0 / fs);
+  a0 = 1 + K / Q + K * K;
+  const hp = { b0: 1, b1: -2, b2: 1, a1: 2 * (K * K - 1) / a0, a2: (1 - K / Q + K * K) / a0 };
+  return [shelf, hp];
+}
+// Aplica el filtro K a un canal y devuelve la energía (suma de cuadrados)
+// de cada tramo de 100 ms, sin guardar una copia del audio filtrado: así un
+// WAV largo no ocupa el triple de memoria mientras se mide.
+function kWeightedSegmentEnergy(data, fs, hop) {
+  const [f1, f2] = kWeightCoeffs(fs);
+  const segs = new Float64Array(Math.ceil(data.length / hop));
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+  for (let i = 0; i < data.length; i++) {
+    const x = data[i];
+    const y = f1.b0 * x + f1.b1 * x1 + f1.b2 * x2 - f1.a1 * y1 - f1.a2 * y2; // estante de agudos
+    x2 = x1; x1 = x;
+    const z = y - 2 * y1 + y2 - f2.a1 * z1 - f2.a2 * z2; // pasa-altos (b = 1, -2, 1)
+    y2 = y1; y1 = y; z2 = z1; z1 = z;
+    segs[(i / hop) | 0] += z * z;
   }
-  if (!blockPowers.length) return -100;
+  return segs;
+}
+
+// Loudness integrada con gateo (ITU-R BS.1770 / EBU R128), igual al "LUFS
+// integrado" fijo que muestra Samply: promedia la energía de la canción en
+// bloques de 400 ms (75% de solape = 4 tramos de 100 ms), descarta silencios
+// (gate absoluto -70 LUFS) y los pasajes mucho más bajos que el resto (gate
+// relativo, -10 LU por debajo del promedio). Resultado: un único valor fijo.
+function integratedLufs(audioBuf) {
+  const sr = audioBuf.sampleRate;
+  const hop = Math.round(0.1 * sr);
+  const blockSize = 4 * hop;
+  const total = audioBuf.length;
+  if (!audioBuf.numberOfChannels || total < blockSize) return -100;
+  const nBlocks = Math.floor((total - blockSize) / hop) + 1;
+  const blockPowers = new Float64Array(nBlocks);
+  for (let c = 0; c < audioBuf.numberOfChannels; c++) {
+    const segs = kWeightedSegmentEnergy(audioBuf.getChannelData(c), sr, hop);
+    // suma de la energía media de cada canal (peso 1.0 en L/R/mono)
+    for (let k = 0; k < nBlocks; k++) blockPowers[k] += (segs[k] + segs[k + 1] + segs[k + 2] + segs[k + 3]) / blockSize;
+  }
   const loudnessOf = (p) => (p > 0 ? -0.691 + 10 * Math.log10(p) : -100);
-  const absGated = blockPowers.filter((p) => loudnessOf(p) > -70);
+  const absGated = Array.from(blockPowers).filter((p) => loudnessOf(p) > -70);
   if (!absGated.length) return -100;
   const meanAbs = absGated.reduce((a, b) => a + b, 0) / absGated.length;
   const relThreshold = loudnessOf(meanAbs) - 10;
   const relGated = absGated.filter((p) => loudnessOf(p) > relThreshold);
   const finalSet = relGated.length ? relGated : absGated;
-  const meanFinal = finalSet.reduce((a, b) => a + b, 0) / finalSet.length;
-  return loudnessOf(meanFinal);
+  return loudnessOf(finalSet.reduce((a, b) => a + b, 0) / finalSet.length);
 }
 
 // Lee el sample rate real del chunk "fmt " de un WAV directamente de los bytes,
@@ -757,21 +830,8 @@ async function analyzeAudio(file) {
       n += d.length;
     }
     const rms = sumSq > 0 ? 20 * Math.log10(Math.sqrt(sumSq / n)) : -100;
-    // Filtro K-weighting (ITU-R BS.1770 / EBU R128) con los valores exactos
-    // (frecuencia/ganancia/Q) que verificamos antes contra un archivo real de
-    // Samply y dieron una coincidencia exacta (-7.6 LUFS en ambos).
-    const off = new OAC(audioBuf.numberOfChannels, audioBuf.length, audioBuf.sampleRate);
-    const src = off.createBufferSource();
-    src.buffer = audioBuf;
-    const hs = off.createBiquadFilter();
-    hs.type = 'highshelf'; hs.frequency.value = 1681.9744509555319; hs.gain.value = 3.99984385397; hs.Q.value = 0.7071752369554193;
-    const hp = off.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 38.13547087613982; hp.Q.value = 0.5003270373238773;
-    src.connect(hs); hs.connect(hp); hp.connect(off.destination);
-    src.start(0);
-    const filtered = await off.startRendering();
-    const lufs = gatedIntegratedLoudness(filtered);
-    return { sampleRate, duration, rms, lufs, peaks };
+    const lufs = integratedLufs(audioBuf);
+    return { sampleRate, duration, rms, lufs, lufsV: LUFS_V, peaks };
   } catch (_) {
     return { sampleRate: 0, duration: 0, rms: null, lufs: null, peaks: null };
   }
@@ -801,7 +861,7 @@ async function upload(file, projectId) {
     const duration = analysis.duration || (await probeDuration(file));
     const start = await api(`/api/admin/projects/${projectId}/uploads`, { method: 'POST',
       body: { filename: file.name, size: file.size, partHashes: hashes, duration, title: file.name.replace(/\.[^.]+$/, ''),
-        sampleRate: analysis.sampleRate, lufs: analysis.lufs, rms: analysis.rms, peaks: analysis.peaks } });
+        sampleRate: analysis.sampleRate, lufs: analysis.lufs, lufsV: analysis.lufsV, rms: analysis.rms, peaks: analysis.peaks } });
     for (let n = 1; n <= parts; n++) {
       const blob = file.slice((n - 1) * PART, Math.min(file.size, n * PART));
       let ok = false;

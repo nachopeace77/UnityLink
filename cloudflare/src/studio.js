@@ -103,6 +103,8 @@ export class Studio extends DurableObject {
         if (u.sampleRate !== undefined) t.sampleRate = Number(u.sampleRate) || t.sampleRate;
         if (u.lufs !== undefined) t.lufs = Number.isFinite(u.lufs) ? Math.round(u.lufs * 10) / 10 : t.lufs;
         if (u.rms !== undefined) t.rms = Number.isFinite(u.rms) ? Math.round(u.rms * 10) / 10 : t.rms;
+        // versión del método de medición de LUFS (2 = filtro K exacto BS.1770)
+        if (u.lufsV !== undefined) t.lufsV = Number(u.lufsV) || 0;
         if (u.peaks !== undefined) t.peaks = cleanPeaks(u.peaks) || t.peaks;
       }
     }
@@ -381,10 +383,11 @@ export class Studio extends DurableObject {
     const lufs = Number.isFinite(input.lufs) ? Math.round(input.lufs * 10) / 10 : null;
     const rms = Number.isFinite(input.rms) ? Math.round(input.rms * 10) / 10 : null;
     const peaks = cleanPeaks(input.peaks);
+    const lufsV = Number(input.lufsV) || 0;
     const up = {
       projectId, trackId, key, uploadId: mpu.uploadId, filename, ext, size, parts, partHashes: input.partHashes,
       done: {}, title: clean(input.title, 160) || filename.replace(/\.[^.]+$/, ''), duration: Number(input.duration) || 0,
-      sampleRate, lufs, rms, peaks, startedAt: Date.now(),
+      sampleRate, lufs, lufsV, rms, peaks, startedAt: Date.now(),
     };
     await this.s.put('up:' + trackId, up);
     return { trackId, partSize: PART_SIZE, parts };
@@ -452,7 +455,7 @@ export class Studio extends DurableObject {
     if (!p) { await this.env.MEDIA.delete(up.key); await this.s.delete('up:' + trackId); return { error: 'not_found' }; }
     const track = {
       id: up.trackId, title: up.title, filename: up.filename, format: up.ext.toUpperCase(), key: up.key, size: up.size,
-      duration: up.duration, sampleRate: up.sampleRate || 0, lufs: up.lufs, rms: up.rms, peaks: up.peaks || null,
+      duration: up.duration, sampleRate: up.sampleRate || 0, lufs: up.lufs, lufsV: up.lufsV || 0, rms: up.rms, peaks: up.peaks || null,
       fingerprint, verified: true, locked: false, approved: false, uploadedAt: Date.now(),
     };
     p.tracks.push(track);

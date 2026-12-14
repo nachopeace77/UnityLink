@@ -220,6 +220,10 @@ main.wide { max-width: 1080px; }
 .comBox { grid-column: 1 / -1; background: var(--bg2); border-radius: 12px; padding: 12px; scroll-margin-bottom: 110px; }
 .comBox .cm { background: var(--bg); }
 
+/* LUFS integrados al lado del peso del archivo */
+.pill.lufsPill { color: var(--mint); border-color: rgba(46,242,201,.35); font-variant-numeric: tabular-nums; }
+.pill.lufsPill.busy { color: var(--dim); border-color: var(--edge); font-style: italic; }
+
 /* Botón de reproducción continua: apagado = gris; prendido = menta con punto */
 .autoBtn { position: relative; color: var(--dim); }
 .autoBtn.on { color: var(--mint); border-color: rgba(46,242,201,.6); background: rgba(46,242,201,.08); }
