@@ -527,6 +527,43 @@ function computePeaks(audioBuf, n = WAVE_PEAKS) {
   return peaks.map((v) => Math.round((v / max) * 1000) / 1000);
 }
 
+// Loudness integrada con gateo (ITU-R BS.1770 / EBU R128), igual al "LUFS
+// integrado" fijo que muestra Samply: promedia la energía de la canción en
+// bloques de 400ms, descarta silencios (gate absoluto -70 LUFS) y descarta
+// también los pasajes mucho más bajos que el resto (gate relativo, -10 LU
+// por debajo del promedio) para que esos tramos no tiren el número hacia
+// abajo. El resultado es un único valor fijo para todo el tema.
+function gatedIntegratedLoudness(buf) {
+  const sr = buf.sampleRate;
+  const blockSize = Math.round(0.4 * sr);
+  const hop = Math.round(0.1 * sr); // 75% de solape
+  const chans = [];
+  for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c));
+  const total = buf.length;
+  if (!chans.length || total < blockSize) return -100;
+  const blockPowers = [];
+  for (let start = 0; start + blockSize <= total; start += hop) {
+    let power = 0; // suma de la energía media de cada canal (peso 1.0 en L/R/mono)
+    for (let c = 0; c < chans.length; c++) {
+      const d = chans[c];
+      let sumSq = 0;
+      for (let i = start; i < start + blockSize; i++) sumSq += d[i] * d[i];
+      power += sumSq / blockSize;
+    }
+    blockPowers.push(power);
+  }
+  if (!blockPowers.length) return -100;
+  const loudnessOf = (p) => (p > 0 ? -0.691 + 10 * Math.log10(p) : -100);
+  const absGated = blockPowers.filter((p) => loudnessOf(p) > -70);
+  if (!absGated.length) return -100;
+  const meanAbs = absGated.reduce((a, b) => a + b, 0) / absGated.length;
+  const relThreshold = loudnessOf(meanAbs) - 10;
+  const relGated = absGated.filter((p) => loudnessOf(p) > relThreshold);
+  const finalSet = relGated.length ? relGated : absGated;
+  const meanFinal = finalSet.reduce((a, b) => a + b, 0) / finalSet.length;
+  return loudnessOf(meanFinal);
+}
+
 async function analyzeAudio(file) {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -550,14 +587,7 @@ async function analyzeAudio(file) {
     src.connect(hs); hs.connect(hp); hp.connect(off.destination);
     src.start(0);
     const filtered = await off.startRendering();
-    let wSumSq = 0, wn = 0;
-    for (let c = 0; c < filtered.numberOfChannels; c++) {
-      const d = filtered.getChannelData(c);
-      for (let i = 0; i < d.length; i++) wSumSq += d[i] * d[i];
-      wn += d.length;
-    }
-    const meanSq = wSumSq / wn;
-    const lufs = meanSq > 0 ? -0.691 + 10 * Math.log10(meanSq) : -100;
+    const lufs = gatedIntegratedLoudness(filtered);
     try { ctx.close(); } catch (_) {}
     return { sampleRate, rms, lufs, peaks };
   } catch (_) {
