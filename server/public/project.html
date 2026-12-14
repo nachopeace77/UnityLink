@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Allura&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=20261214q">
-<link rel="stylesheet" href="/projects.css?v=20261214q">
+<link rel="stylesheet" href="/style.css?v=20261214s">
+<link rel="stylesheet" href="/projects.css?v=20261214s">
 </head>
 <body>
 <div class="bg"><div class="glow g1"></div><div class="glow g2"></div><div class="grain"></div></div>
@@ -95,9 +95,17 @@
       <span class="time" id="cur">00:00</span>
       <div class="seek" id="seek"><canvas id="wave"></canvas><div id="pins"></div></div>
       <span class="time" id="dur">00:00</span>
-      <button class="iconBtn plain volBtn" id="volBtn" type="button" aria-label="Volumen">
-        <svg id="volIco" viewBox="0 0 24 24"><path fill="currentColor" d="M5 9v6h4l5 5V4L9 9H5zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.06A4.5 4.5 0 0 0 18.5 12z"/></svg>
-      </button>
+      <div class="volWrap" id="volWrap">
+        <div class="volPop" id="volPop">
+          <span class="volPct" id="volPct">100</span>
+          <div class="volSlider" id="volSlider" role="slider" tabindex="0" aria-label="Volumen" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <div class="volTrack"><div class="volFill" id="volFill"></div></div>
+          </div>
+        </div>
+        <button class="iconBtn plain volBtn" id="volBtn" type="button" aria-label="Volumen">
+          <svg id="volIco" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+        </button>
+      </div>
     </div>
   </section>
 </main>
@@ -127,6 +135,6 @@
     if (m) document.getElementById('manifestLink').href = '/p/' + m[1] + '/manifest.webmanifest';
   })();
 </script>
-<script src="/project.js?v=20261214q" type="module"></script>
+<script src="/project.js?v=20261214s" type="module"></script>
 </body>
 </html>

@@ -83,6 +83,14 @@ function buildMenu() {
   const isMac = process.platform === 'darwin';
   const template = [
     ...(isMac ? [{ label: app.name, submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'quit' }] }] : []),
+    // En Mac, sin un menú "Edición" con estos roles, ⌘C / ⌘V / ⌘X / ⌘A no
+    // funcionan dentro de la app (no se podía pegar texto en un comentario).
+    // En Windows esos atajos funcionan solos, por eso va solo en Mac.
+    ...(isMac ? [{ label: 'Edición', submenu: [
+      { role: 'undo', label: 'Deshacer' }, { role: 'redo', label: 'Rehacer' }, { type: 'separator' },
+      { role: 'cut', label: 'Cortar' }, { role: 'copy', label: 'Copiar' }, { role: 'paste', label: 'Pegar' },
+      { role: 'pasteAndMatchStyle', label: 'Pegar con el mismo estilo' }, { role: 'selectAll', label: 'Seleccionar todo' },
+    ] }] : []),
     {
       label: 'Ver',
       submenu: [

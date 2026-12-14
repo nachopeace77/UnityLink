@@ -1,3 +1,4 @@
+import { setupVolume } from './volume.js?v=20261214s';
 // UnityLink Proyectos · página privada del cliente (un álbum por link)
 const $ = (s) => document.querySelector(s);
 const fmt = (s) => (!isFinite(s) || s < 0) ? '--:--' : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -13,7 +14,7 @@ const I18N = {
     chat_ph: 'Ej. sube un poco la voz en el coro', name_ph: 'Tu nombre', send: 'Enviar', studio: 'Estudio',
     empty: 'Aún no hay comentarios en esta canción. Escribe lo que quieras cambiar: queda marcado en el minuto exacto.',
     lock_title: 'Descarga deshabilitada', lock_text: 'La descarga se activará de forma automática al completarse el pago correspondiente.',
-    ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', unlocked: 'Descarga disponible', comment_btn: 'Comentario', auto_on: 'Reproducción continua: activada (pasa sola a la siguiente canción)', auto_off: 'Reproducción continua: desactivada (se detiene al terminar cada canción)', auto_toast_on: 'Reproducción continua activada', auto_toast_off: 'Reproducción continua desactivada',
+    ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', unlocked: 'Descarga disponible', comment_btn: 'Comentario', volume: 'Volumen', mute: 'Silenciar / activar sonido', auto_on: 'Reproducción continua: activada (pasa sola a la siguiente canción)', auto_off: 'Reproducción continua: desactivada (se detiene al terminar cada canción)', auto_toast_on: 'Reproducción continua activada', auto_toast_off: 'Reproducción continua desactivada',
     comments: 'Comentarios', reorder_hint: 'Mantené apretado el clic derecho y arrastrá para reordenar',
     need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
     err: 'No se pudo enviar. Revisa tu conexión.', play_err: 'Este navegador no puede reproducir este formato.',
@@ -30,7 +31,7 @@ const I18N = {
     chat_ph: 'e.g. bring the vocal up a little in the chorus', name_ph: 'Your name', send: 'Send', studio: 'Studio',
     empty: 'No comments on this song yet. Write what you would like changed: it is stamped with the exact time.',
     lock_title: 'Download disabled', lock_text: 'The download will activate automatically once payment is completed.',
-    ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', unlocked: 'Download available', comment_btn: 'Comment', auto_on: 'Continuous play: on (moves to the next song automatically)', auto_off: 'Continuous play: off (stops at the end of each song)', auto_toast_on: 'Continuous play on', auto_toast_off: 'Continuous play off',
+    ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', unlocked: 'Download available', comment_btn: 'Comment', volume: 'Volume', mute: 'Mute / unmute', auto_on: 'Continuous play: on (moves to the next song automatically)', auto_off: 'Continuous play: off (stops at the end of each song)', auto_toast_on: 'Continuous play on', auto_toast_off: 'Continuous play off',
     comments: 'Comments', reorder_hint: 'Hold the right-click and drag to reorder',
     need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
     err: 'Could not send. Check your connection.', play_err: 'This browser cannot play this format.',
@@ -360,14 +361,7 @@ $('#playBtn').addEventListener('click', () => { if (S.idx < 0) return select(0, 
 $('#prev').addEventListener('click', () => { if (audio.currentTime > 3) audio.currentTime = 0; else select(Math.max(0, S.idx - 1), true); });
 $('#next').addEventListener('click', () => select(Math.min(S.album.tracks.length - 1, S.idx + 1), true));
 
-const VOL_ICO = {
-  on: '<path fill="currentColor" d="M5 9v6h4l5 5V4L9 9H5zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.06A4.5 4.5 0 0 0 18.5 12z"/>',
-  off: '<path fill="currentColor" d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.42.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.6 8.6 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/>',
-};
-$('#volBtn').addEventListener('click', () => {
-  audio.muted = !audio.muted;
-  $('#volIco').innerHTML = audio.muted ? VOL_ICO.off : VOL_ICO.on;
-});
+setupVolume(audio, { label: t('volume'), muteLabel: t('mute') });
 
 audio.addEventListener('play', setPlayIcon);
 audio.addEventListener('pause', setPlayIcon);

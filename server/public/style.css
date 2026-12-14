@@ -13,6 +13,12 @@ body {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .hidden { display: none !important; }
+/* Los brillos decorativos del fondo no deben hacer la página más ancha que la
+   pantalla (en celulares/tablets se podía arrastrar hacia los costados). iOS
+   ignora overflow-x del body para el ancho de la vista, por eso va también en
+   html; 'clip' no crea una caja con scroll (no rompe nada fijo ni pegajoso). */
+html { overflow-x: hidden; }
+@supports (overflow: clip) { html, body { overflow-x: clip; } }
 
 .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
 .glow { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .5; }

@@ -101,6 +101,28 @@ main.wide { max-width: 1080px; }
 .seek canvas#wave { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .seek .pin { position: absolute; top: 1px; width: 3px; height: 28px; margin-left: -1.5px; border-radius: 2px; background: var(--amber); opacity: .9; z-index: 2; }
 .volBtn { flex: none; }
+/* Volumen: barra vertical que aparece arriba de la corneta (hover en compu,
+   toque en táctil). En iPhone/iPad (.noSlider) solo silencia. */
+.volWrap { position: relative; flex: none; display: flex; }
+.volPop { position: absolute; right: -4px; bottom: 100%; z-index: 6; padding: 0 0 10px; transform: translateY(6px);
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s ease, transform .15s ease, visibility 0s linear .15s; }
+.volPop::before { content: ''; position: absolute; inset: 0 0 10px; border-radius: 14px; border: 1px solid var(--edge);
+  background: linear-gradient(180deg, rgba(20,26,38,.98), rgba(12,16,25,.98)); box-shadow: 0 16px 36px -10px rgba(0,0,0,.7); }
+.volWrap:not(.touch):not(.noSlider):hover .volPop, .volWrap:not(.noSlider):focus-within .volPop,
+.volWrap.open .volPop, .volWrap.dragging .volPop {
+  opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); transition: opacity .15s ease, transform .15s ease; }
+.volWrap.noSlider .volPop { display: none; }
+.volPct { position: relative; display: block; width: 46px; padding: 10px 0 2px; text-align: center;
+  font-size: 11px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
+.volSlider { position: relative; width: 46px; height: 124px; padding: 8px 0 14px; cursor: pointer; touch-action: none; outline: none; }
+.volTrack { position: relative; width: 6px; height: 100%; margin: 0 auto; border-radius: 6px; background: rgba(255,255,255,.1); }
+.volFill { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; border-radius: 6px; background: linear-gradient(0deg, var(--blue), var(--mint)); }
+.volFill::after { content: ''; position: absolute; left: 50%; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 0 3px rgba(46,242,201,.35), 0 2px 6px rgba(0,0,0,.5); }
+.volSlider:focus-visible .volTrack { box-shadow: 0 0 0 2px rgba(46,242,201,.6); }
+/* en pantallas táctiles, un área de toque más cómoda */
+.volWrap.touch .volSlider { width: 54px; height: 150px; }
+.volWrap.touch .volPct { width: 54px; }
 
 /* Aprobación (botón inline en cada fila de canción) */
 .approveBtn { font: inherit; font-weight: 600; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; padding: 8px 15px;
@@ -147,7 +169,7 @@ main.wide { max-width: 1080px; }
 .dlBtns { display: flex; gap: 10px; flex-wrap: wrap; }
 .dlBtns .btn { flex: 1; min-width: 120px; text-align: center; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
-.pcard { padding: 12px; cursor: pointer; transition: transform .15s; position: relative; }
+.pcard { min-width: 0; padding: 12px; cursor: pointer; transition: transform .15s; position: relative; }
 .pcard:hover { transform: translateY(-2px); }
 .pcard .cover { border-radius: 12px; box-shadow: none; }
 .pcard .tt { margin-top: 12px; font-weight: 600; font-size: 16px; }
@@ -245,13 +267,13 @@ main.wide { max-width: 1080px; }
   .cmtBtn .lbl { display: none; }
   .lockBadge { width: 26px; height: 26px; }
   .bar { width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 14px; }
-  .barTrack, .volBtn { display: none; }
+  .barTrack { display: none; }
   .ctl { width: 100%; justify-content: center; }
   #project, #album { padding-bottom: 150px; }
   .edit { grid-template-columns: 1fr; }
   .edit .coverPick { max-width: 240px; }
   .atrk { grid-template-columns: 48px 1fr; }
   .atrk .tools { grid-column: 1 / -1; justify-content: flex-start; }
-  .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .newCard { min-height: 200px; }
 }

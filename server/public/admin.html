@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Allura&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=20261214q">
-<link rel="stylesheet" href="/projects.css?v=20261214q">
+<link rel="stylesheet" href="/style.css?v=20261214s">
+<link rel="stylesheet" href="/projects.css?v=20261214s">
 </head>
 <body>
 <div class="bg"><div class="glow g1"></div><div class="glow g2"></div><div class="grain"></div></div>
@@ -116,15 +116,29 @@
     </div>
 
     <div class="bar card hidden" id="playerBar">
-      <div class="ctl">
-        <button class="iconBtn" id="prev" type="button" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
-        <button class="play" id="playBtn" type="button" aria-label="Play"><svg id="playIco" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>
-        <button class="iconBtn" id="next" type="button" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
-        <button class="iconBtn autoBtn" id="autoBtn" type="button" aria-pressed="false" title="Reproducción continua"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+      <div class="barTrack">
+        <div class="barCover" id="barCover" aria-hidden="true"></div>
+        <span class="now ell" id="nowTitle">—</span>
       </div>
-      <div class="seekWrap">
-        <div class="seekTop"><span class="now ell" id="nowTitle">—</span><span class="times"><span id="cur">00:00</span> / <span id="dur">00:00</span></span></div>
-        <div class="seek" id="seek"><canvas id="wave"></canvas><div id="pins"></div></div>
+      <div class="ctl">
+        <button class="iconBtn plain" id="prev" type="button" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 18V6l-8.5 6zM21 18V6l-8.5 6z"/></svg></button>
+        <button class="play" id="playBtn" type="button" aria-label="Play"><svg id="playIco" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>
+        <button class="iconBtn plain" id="next" type="button" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 6v12l8.5-6zM3 6v12l8.5-6z"/></svg></button>
+        <button class="iconBtn plain autoBtn" id="autoBtn" type="button" aria-pressed="false" title="Reproducción continua"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+      </div>
+      <span class="time" id="cur">00:00</span>
+      <div class="seek" id="seek"><canvas id="wave"></canvas><div id="pins"></div></div>
+      <span class="time" id="dur">00:00</span>
+      <div class="volWrap" id="volWrap">
+        <div class="volPop" id="volPop">
+          <span class="volPct" id="volPct">100</span>
+          <div class="volSlider" id="volSlider" role="slider" tabindex="0" aria-label="Volumen" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <div class="volTrack"><div class="volFill" id="volFill"></div></div>
+          </div>
+        </div>
+        <button class="iconBtn plain volBtn" id="volBtn" type="button" aria-label="Volumen">
+          <svg id="volIco" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+        </button>
       </div>
     </div>
 
@@ -165,6 +179,6 @@
 
 <div id="toast" class="toast"></div>
 <footer class="foot"><span>UnityLink Studio</span><span class="sep">·</span><span>Peace Audio Labs</span><span class="sep">·</span><a href="https://www.nachopeace.com" target="_blank" rel="noopener">www.nachopeace.com</a></footer>
-<script src="/admin.js?v=20261214q" type="module"></script>
+<script src="/admin.js?v=20261214s" type="module"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import { setupVolume } from './volume.js?v=20261214s';
 // UnityLink Studio · panel privado del estudio (proyectos, masters, links, candados, comentarios)
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,7 +28,7 @@ const I18N = {
     confirm_track: '¿Borrar esta canción y sus comentarios? No se puede deshacer.', saved: 'Guardado',
     hashing: 'Preparando verificación…', uploading: 'Subiendo', checking: 'Verificando…', done: 'Subido y verificado', failed: 'Error',
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
-    up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', lufs_tip: 'Loudness integrada (LUFS-I, ITU-R BS.1770 / EBU R128)', lufs_measuring: 'midiendo LUFS…', auto_on: 'Reproducción continua: activada (pasa sola a la siguiente canción)', auto_off: 'Reproducción continua: desactivada (se detiene al terminar cada canción)', auto_toast_on: 'Reproducción continua activada', auto_toast_off: 'Reproducción continua desactivada', leave: 'Hay subidas en curso. ¿Salir igual?',
+    up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', volume: 'Volumen', mute: 'Silenciar / activar sonido', lufs_tip: 'Loudness integrada (LUFS-I, ITU-R BS.1770 / EBU R128)', lufs_measuring: 'midiendo LUFS…', auto_on: 'Reproducción continua: activada (pasa sola a la siguiente canción)', auto_off: 'Reproducción continua: desactivada (se detiene al terminar cada canción)', auto_toast_on: 'Reproducción continua activada', auto_toast_off: 'Reproducción continua desactivada', leave: 'Hay subidas en curso. ¿Salir igual?',
     reorder: 'Arrastra para reordenar',
     cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
     dl_nav: 'Descargas', dl_eyebrow: 'SOLO PARA TI', dl_title: 'Descargas',
@@ -53,7 +54,7 @@ const I18N = {
     confirm_track: 'Delete this song and its comments? This cannot be undone.', saved: 'Saved',
     hashing: 'Preparing verification…', uploading: 'Uploading', checking: 'Verifying…', done: 'Uploaded and verified', failed: 'Error',
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
-    up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', lufs_tip: 'Integrated loudness (LUFS-I, ITU-R BS.1770 / EBU R128)', lufs_measuring: 'measuring LUFS…', auto_on: 'Continuous play: on (moves to the next song automatically)', auto_off: 'Continuous play: off (stops at the end of each song)', auto_toast_on: 'Continuous play on', auto_toast_off: 'Continuous play off', leave: 'Uploads are in progress. Leave anyway?',
+    up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', volume: 'Volume', mute: 'Mute / unmute', lufs_tip: 'Integrated loudness (LUFS-I, ITU-R BS.1770 / EBU R128)', lufs_measuring: 'measuring LUFS…', auto_on: 'Continuous play: on (moves to the next song automatically)', auto_off: 'Continuous play: off (stops at the end of each song)', auto_toast_on: 'Continuous play on', auto_toast_off: 'Continuous play off', leave: 'Uploads are in progress. Leave anyway?',
     reorder: 'Drag to reorder',
     cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
     dl_nav: 'Downloads', dl_eyebrow: 'JUST FOR YOU', dl_title: 'Downloads',
@@ -202,6 +203,7 @@ function renderProject() {
   const total = p.tracks.reduce((s, x) => s + (x.duration || 0), 0);
   $('#pStats').textContent = `${p.tracks.length} ${p.tracks.length === 1 ? t('song') : t('songs')} · ${fmt(total)} · ${mb(p.tracks.reduce((s, x) => s + x.size, 0))}`;
   renderTracks();
+  paintBarCover();
 }
 
 function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz` : ''; }
@@ -211,9 +213,16 @@ function fmtHz(sr) { return sr ? `${(sr / 1000).toFixed(sr % 1000 ? 1 : 0)} kHz`
 // subió con la medición vieja, se recalcula sola en segundo plano.
 function lufsPill(tr) {
   if (tr.lufsV === LUFS_V && Number.isFinite(tr.lufs) && tr.lufs > -70)
-    return `<span class="pill lufsPill" title="${t('lufs_tip')}">${tr.lufs.toFixed(1)} LUFS</span>`;
-  if (lufsBusy === tr.id) return `<span class="pill lufsPill busy" title="${t('lufs_tip')}">${t('lufs_measuring')}</span>`;
-  return '';
+    return `<span class="pill lufsPill" data-lufs="${tr.id}" title="${t('lufs_tip')}">${tr.lufs.toFixed(1)} LUFS</span>`;
+  if (lufsBusy === tr.id) return `<span class="pill lufsPill busy" data-lufs="${tr.id}" title="${t('lufs_tip')}">${t('lufs_measuring')}</span>`;
+  return `<span class="lufsSlot" data-lufs="${tr.id}" hidden></span>`;
+}
+// Cambia solo la pastilla de LUFS de una canción, sin reconstruir la lista
+// (reconstruirla era lo que causaba parpadeos).
+function refreshLufsPill(id) {
+  const el = document.querySelector(`[data-lufs="${id}"]`);
+  const tr = S.p && S.p.tracks.find((x) => x.id === id);
+  if (el && tr) el.outerHTML = lufsPill(tr);
 }
 
 let lufsBusy = null;            // canción que se está midiendo ahora
@@ -225,7 +234,7 @@ async function remeasureLufs() {
   if (!tr || S.uploading > 0) return;
   lufsBusy = tr.id;
   lufsTried.add(tr.id);
-  renderTracks();
+  refreshLufsPill(tr.id);
   try {
     const r = await fetch(`/media/admin/${pid}/${tr.id}`, { credentials: 'same-origin' });
     if (!r.ok) throw new Error('media');
@@ -238,7 +247,7 @@ async function remeasureLufs() {
     }
   } catch (_) {}
   lufsBusy = null;
-  if (S.p && S.p.id === pid && !$('#project').classList.contains('hidden')) { renderTracks(); remeasureLufs(); }
+  if (S.p && S.p.id === pid && !$('#project').classList.contains('hidden')) { refreshLufsPill(tr.id); remeasureLufs(); }
 }
 
 function renderTracks() {
@@ -466,8 +475,10 @@ function playTrack(id) {
   if (S.playing === id) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); return; }
   S.playing = id;
   audio.src = `/media/admin/${S.p.id}/${id}`;
-  $('#nowTitle').textContent = tr.title;
+  $('#nowTitle').textContent = `${S.p.tracks.indexOf(tr) + 1}. ${tr.title}`;
+  paintBarCover();
   $('#playerBar').classList.remove('hidden');
+  paintTimes();
   $('#pins').innerHTML = '';
   audio.play().catch(() => {});
   updatePlayNums();
@@ -477,6 +488,12 @@ function playTrack(id) {
 function setPlayIcon() { $('#playIco').innerHTML = audio.paused ? '<path d="M8 5v14l11-7z" fill="currentColor"/>' : '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>'; updatePlayNums(); }
 audio.addEventListener('play', setPlayIcon);
 audio.addEventListener('pause', setPlayIcon);
+setupVolume(audio, { label: t('volume'), muteLabel: t('mute') });
+// Portada del proyecto en la barra del reproductor (igual que en el cliente)
+function paintBarCover() {
+  const c = $('#barCover');
+  if (c && S.p) c.style.backgroundImage = S.p.cover ? `url(/media/admin/${S.p.id}/cover?v=${S.p.coverV})` : '';
+}
 audio.addEventListener('ended', () => {
   const ids = S.p.tracks.map((x) => x.id);
   const i = ids.indexOf(S.playing);
@@ -501,12 +518,16 @@ $('#autoBtn').addEventListener('click', () => {
 });
 renderAuto();
 
-audio.addEventListener('timeupdate', () => {
-  const d = audio.duration || 0;
-  $('#cur').textContent = fmt(audio.currentTime);
+// Tiempos de la barra (igual que en el cliente): si el audio todavía no
+// cargó su duración, usamos la que quedó guardada al subir la canción.
+function paintTimes() {
+  const tr = S.p && S.p.tracks.find((x) => x.id === S.playing);
+  const d = (isFinite(audio.duration) && audio.duration) || (tr && tr.duration) || 0;
+  $('#cur').textContent = fmt(audio.currentTime) === '--:--' ? '00:00' : fmt(audio.currentTime);
   $('#dur').textContent = fmt(d);
-  scheduleWaveRedraw();
-});
+}
+audio.addEventListener('timeupdate', () => { paintTimes(); scheduleWaveRedraw(); });
+audio.addEventListener('loadedmetadata', paintTimes);
 $('#playBtn').addEventListener('click', () => { if (S.playing) audio.paused ? audio.play().catch(() => {}) : audio.pause(); });
 $('#prev').addEventListener('click', () => {
   if (audio.currentTime > 3) { audio.currentTime = 0; return; }
