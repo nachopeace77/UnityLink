@@ -28,6 +28,8 @@ const I18N = {
     hashing: 'Preparando verificación…', uploading: 'Subiendo', checking: 'Verificando…', done: 'Subido y verificado', failed: 'Error',
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
     up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', leave: 'Hay subidas en curso. ¿Salir igual?',
+    reorder: 'Arrastra para reordenar',
+    recalc: 'Calcular LUFS/RMS', recalc_doing: 'Calculando…', recalc_done: 'LUFS/RMS calculado', recalc_err: 'No se pudo calcular',
     cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
     dl_nav: 'Descargas', dl_eyebrow: 'SOLO PARA TI', dl_title: 'Descargas',
     dl_lead: 'Estos links son permanentes: siempre apuntan a la última versión compilada, aunque la actualices más adelante.',
@@ -53,6 +55,8 @@ const I18N = {
     hashing: 'Preparing verification…', uploading: 'Uploading', checking: 'Verifying…', done: 'Uploaded and verified', failed: 'Error',
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
     up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', leave: 'Uploads are in progress. Leave anyway?',
+    reorder: 'Drag to reorder',
+    recalc: 'Calculate LUFS/RMS', recalc_doing: 'Calculating…', recalc_done: 'LUFS/RMS calculated', recalc_err: 'Could not calculate',
     cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
     dl_nav: 'Downloads', dl_eyebrow: 'JUST FOR YOU', dl_title: 'Downloads',
     dl_lead: 'These links are permanent: they always point to the latest build, even after you update it later on.',
@@ -64,6 +68,7 @@ let LANG = (() => { const s = store.get('ul_lang'); if (s === 'es' || s === 'en'
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
 const S = { projects: [], p: null, open: {}, uploading: 0, playing: null, comments: {} };
+let dragId = null; // id de la canción que se está arrastrando para reordenar
 const audio = new Audio();
 audio.preload = 'metadata';
 const ICON = {
@@ -78,6 +83,8 @@ const ICON = {
   unlock: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5h2a3 3 0 0 1 6 0v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5z"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>',
+  gauge: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a9 9 0 0 0-9 9c0 2.4.98 4.58 2.56 6.15l1.41-1.41A6.98 6.98 0 0 1 5 12a7 7 0 0 1 14 0 6.98 6.98 0 0 1-1.97 4.74l1.41 1.41A9 9 0 0 0 12 3zm-.5 4v5.5l4 2.4-.75 1.23-4.75-2.86V7z"/></svg>',
+  grip: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6" fill="currentColor"/><circle cx="9" cy="12" r="1.6" fill="currentColor"/><circle cx="9" cy="18" r="1.6" fill="currentColor"/><circle cx="15" cy="6" r="1.6" fill="currentColor"/><circle cx="15" cy="12" r="1.6" fill="currentColor"/><circle cx="15" cy="18" r="1.6" fill="currentColor"/></svg>',
 };
 
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); $(id).classList.remove('hidden'); window.scrollTo(0, 0); }
@@ -203,30 +210,32 @@ function renderTracks() {
   $('#tList').innerHTML = p.tracks.map((tr, i) => {
     const eff = p.locked || tr.locked;
     const pills = [
+      `<span class="pill">${fmt(tr.duration)}</span>`,
       `<span class="pill">${esc(tr.format)}</span>`,
       fmtHz(tr.sampleRate) ? `<span class="pill">${fmtHz(tr.sampleRate)}</span>` : '',
-      `<span class="pill">${fmt(tr.duration)}</span>`,
       `<span class="pill">${mb(tr.size)}</span>`,
-      `<span class="pill ok">✓ ${t('verified')}</span>`,
-      typeof tr.lufs === 'number' ? `<span class="pill spec">${tr.lufs.toFixed(1)} LUFS</span>` : '',
-      typeof tr.rms === 'number' ? `<span class="pill spec">${tr.rms.toFixed(1)} dB RMS</span>` : '',
+      `<span class="pill ok" title="${t('verified')}">✓</span>`,
+      `<span class="pill spec">${typeof tr.lufs === 'number' ? tr.lufs.toFixed(1) + ' LUFS' : 'LUFS —'}</span>`,
+      `<span class="pill spec">${typeof tr.rms === 'number' ? tr.rms.toFixed(1) + ' dB RMS' : 'RMS —'}</span>`,
       tr.approved ? `<span class="pill approvedPill">✓ ${t('approved_by_client')}</span>` : '',
     ].filter(Boolean).join('');
+    const playingHere = S.playing === tr.id && !audio.paused;
     return `
-    <div class="atrk" data-id="${tr.id}">
-      <span class="n muted center" style="font-weight:600">${i + 1}</span>
+    <div class="atrk${dragId === tr.id ? ' dragging' : ''}" data-id="${tr.id}">
+      <div class="numWrap">
+        <span class="dragHandle" draggable="true" data-drag="${tr.id}" title="${t('reorder')}" aria-label="${t('reorder')}">${ICON.grip}</span>
+        <button class="n playNum" data-act="play" type="button" title="${t('listen')}">${playingHere ? ICON.pause.replace('<svg', '<svg width="15" height="15"') : i + 1}</button>
+      </div>
       <div class="grow">
         <input class="title" value="${esc(tr.title)}" data-act="title" maxlength="160">
         <div class="aMeta">${pills}</div>
       </div>
       <div class="tools">
-        <button class="btn small${eff ? '' : ' ghost'}" data-act="lock" type="button" ${p.locked ? 'disabled title="' + t('lock_all_on').replace(/<[^>]+>/g, '') + '"' : ''}
-          style="${eff ? 'color:var(--amber);border-color:var(--amber)' : 'color:var(--mint)'}">${eff ? ICON.lock.replace('<svg', '<svg width="14" height="14"') : ICON.unlock.replace('<svg', '<svg width="14" height="14"')} ${p.locked ? t('by_project') : tr.locked ? t('lockd') : t('free')}</button>
+        <button class="lockBadge ${eff ? 'locked' : 'unlocked'}" data-act="lock" type="button" ${p.locked ? 'disabled' : ''}
+          title="${p.locked ? t('by_project').replace(/<[^>]+>/g, '') : tr.locked ? t('lockd') : t('free')}">${eff ? ICON.lock : ICON.unlock}</button>
+        ${typeof tr.lufs !== 'number' || typeof tr.rms !== 'number' ? `<button class="iconBtn" data-act="analyze" type="button" title="${t('recalc')}">${ICON.gauge}</button>` : ''}
         <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>${counts[tr.id] ? `<span class="chip" style="margin:0">${counts[tr.id]}</span>` : ''}
-        <button class="iconBtn" data-act="play" type="button" title="${t('listen')}">${S.playing === tr.id ? ICON.pause : ICON.play}</button>
         <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
-        <button class="iconBtn" data-act="up" type="button" title="${t('up')}" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button>
-        <button class="iconBtn" data-act="down" type="button" title="${t('down')}" ${i === p.tracks.length - 1 ? 'disabled' : ''}>${ICON.down}</button>
         <button class="iconBtn danger" data-act="del" type="button" title="${t('del')}">${ICON.trash}</button>
       </div>
       ${S.open[tr.id] ? `<div class="comBox" data-com="${tr.id}"><div class="cmtList" data-empty="${t('no_comments')}"></div>
@@ -294,6 +303,31 @@ function peaksFor(tr) {
   return wavePseudo.get(tr.id);
 }
 
+// Forma de onda densa y continua, con línea de posición, igual a la que ya
+// usa el panel del cliente (estilo Samply): resamplea los picos a barras
+// finas y pegadas en vez de las barras separadas de antes.
+function resamplePeaks(peaks, count) {
+  if (peaks.length === count) return peaks;
+  const out = new Array(count);
+  const last = peaks.length - 1;
+  for (let i = 0; i < count; i++) {
+    const t = (i / (count - 1)) * last;
+    const i0 = Math.floor(t), i1 = Math.min(last, i0 + 1), f = t - i0;
+    out[i] = peaks[i0] * (1 - f) + peaks[i1] * f;
+  }
+  return out;
+}
+function roundRect(g, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + rr, y);
+  g.arcTo(x + w, y, x + w, y + h, rr);
+  g.arcTo(x + w, y + h, x, y + h, rr);
+  g.arcTo(x, y + h, x, y, rr);
+  g.arcTo(x, y, x + w, y, rr);
+  g.closePath();
+  g.fill();
+}
 function drawWave(canvas, peaks, ratio) {
   if (!canvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -303,17 +337,21 @@ function drawWave(canvas, peaks, ratio) {
   const g = canvas.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  const n = peaks.length;
-  const gap = Math.max(1, w / n * 0.28);
+  const count = Math.max(peaks.length, Math.min(360, Math.round(w / 2)));
+  const bars = resamplePeaks(peaks, count);
+  const n = bars.length;
+  const gap = Math.max(.5, w / n * 0.12);
   const bw = Math.max(1, w / n - gap);
   const mid = h / 2;
   const playedX = ratio * w;
   for (let i = 0; i < n; i++) {
     const x = (i / n) * w;
-    const bh = Math.max(2, peaks[i] * (h - 6));
-    g.fillStyle = x <= playedX ? '#e8ecf5' : 'rgba(232,236,245,.28)';
-    g.fillRect(x, mid - bh / 2, bw, bh);
+    const bh = Math.max(2, bars[i] * (h - 4));
+    g.fillStyle = x <= playedX ? '#e8ecf5' : 'rgba(232,236,245,.26)';
+    roundRect(g, x, mid - bh / 2, bw, bh, 1.5);
   }
+  g.fillStyle = '#2ef2c9';
+  g.fillRect(Math.max(0, Math.min(w - 2, playedX - 1)), 0, 2, h);
 }
 
 let waveRAF = null;
@@ -401,8 +439,24 @@ $('#tList').addEventListener('click', async (e) => {
   const act = b.dataset.act;
   if (act === 'play') return playTrack(id);
   if (act === 'lock') return patch({ tracks: { [id]: { locked: !S.p.tracks[i].locked } } });
-  if (act === 'up' && i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; return patch({ order: ids }, true); }
-  if (act === 'down' && i < ids.length - 1) { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; return patch({ order: ids }, true); }
+  if (act === 'analyze') {
+    b.disabled = true;
+    b.innerHTML = '<span class="spinner" style="width:14px;height:14px;border-width:2px"></span>';
+    try {
+      const r = await fetch(`/media/admin/${S.p.id}/${id}`);
+      if (!r.ok) throw new Error('fetch_failed');
+      const blob = await r.blob();
+      const a = await analyzeAudio(blob);
+      if (a.lufs == null || a.rms == null) throw new Error('analyze_failed');
+      await patch({ tracks: { [id]: { sampleRate: a.sampleRate, lufs: a.lufs, rms: a.rms, peaks: a.peaks } } }, true);
+      toast(t('recalc_done'));
+    } catch (_) {
+      toast(t('recalc_err'));
+      b.disabled = false;
+      b.innerHTML = ICON.gauge;
+    }
+    return;
+  }
   if (act === 'chat') {
     const opening = !S.open[id];
     if (S.open[id]) delete S.open[id]; else S.open[id] = true;
@@ -422,6 +476,49 @@ $('#tList').addEventListener('click', async (e) => {
     renderProject();
   }
 });
+
+// Reordenar canciones arrastrando el asa (⠿) de cada fila, en vez de flechas.
+$('#tList').addEventListener('dragstart', (e) => {
+  const h = e.target.closest('[data-drag]');
+  if (!h) return;
+  dragId = h.dataset.drag;
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', dragId); } catch (_) {}
+  h.closest('.atrk')?.classList.add('dragging');
+});
+$('#tList').addEventListener('dragover', (e) => {
+  if (!dragId) return;
+  const row = e.target.closest('.atrk');
+  if (!row || row.dataset.id === dragId) return;
+  e.preventDefault();
+  for (const r of document.querySelectorAll('.atrk.dragOver')) r.classList.remove('dragOver');
+  row.classList.add('dragOver');
+});
+$('#tList').addEventListener('dragleave', (e) => {
+  const row = e.target.closest('.atrk');
+  if (row && !row.contains(e.relatedTarget)) row.classList.remove('dragOver');
+});
+$('#tList').addEventListener('drop', async (e) => {
+  if (!dragId) return;
+  const row = e.target.closest('.atrk');
+  for (const r of document.querySelectorAll('.atrk.dragOver')) r.classList.remove('dragOver');
+  const from = dragId;
+  dragId = null;
+  if (!row || row.dataset.id === from) return;
+  e.preventDefault();
+  const ids = S.p.tracks.map((x) => x.id);
+  const i = ids.indexOf(from), j = ids.indexOf(row.dataset.id);
+  if (i === -1 || j === -1) return;
+  ids.splice(j, 0, ids.splice(i, 1)[0]);
+  S.p.tracks.splice(j, 0, S.p.tracks.splice(i, 1)[0]);
+  renderTracks();
+  await patch({ order: ids }, true);
+});
+$('#tList').addEventListener('dragend', () => {
+  dragId = null;
+  for (const r of document.querySelectorAll('.atrk.dragging, .atrk.dragOver')) r.classList.remove('dragging', 'dragOver');
+});
+
 $('#tList').addEventListener('change', (e) => {
   if (e.target.dataset.act !== 'title') return;
   const id = e.target.closest('.atrk').dataset.id;
@@ -505,6 +602,43 @@ function computePeaks(audioBuf, n = WAVE_PEAKS) {
   return peaks.map((v) => Math.round((v / max) * 1000) / 1000);
 }
 
+// Loudness integrada con gateo (ITU-R BS.1770 / EBU R128), igual al "LUFS
+// integrado" fijo que muestra Samply: promedia la energía de la canción en
+// bloques de 400ms, descarta silencios (gate absoluto -70 LUFS) y descarta
+// también los pasajes mucho más bajos que el resto (gate relativo, -10 LU
+// por debajo del promedio) para que esos tramos no tiren el número hacia
+// abajo. El resultado es un único valor fijo para todo el tema.
+function gatedIntegratedLoudness(buf) {
+  const sr = buf.sampleRate;
+  const blockSize = Math.round(0.4 * sr);
+  const hop = Math.round(0.1 * sr); // 75% de solape
+  const chans = [];
+  for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c));
+  const total = buf.length;
+  if (!chans.length || total < blockSize) return -100;
+  const blockPowers = [];
+  for (let start = 0; start + blockSize <= total; start += hop) {
+    let power = 0; // suma de la energía media de cada canal (peso 1.0 en L/R/mono)
+    for (let c = 0; c < chans.length; c++) {
+      const d = chans[c];
+      let sumSq = 0;
+      for (let i = start; i < start + blockSize; i++) sumSq += d[i] * d[i];
+      power += sumSq / blockSize;
+    }
+    blockPowers.push(power);
+  }
+  if (!blockPowers.length) return -100;
+  const loudnessOf = (p) => (p > 0 ? -0.691 + 10 * Math.log10(p) : -100);
+  const absGated = blockPowers.filter((p) => loudnessOf(p) > -70);
+  if (!absGated.length) return -100;
+  const meanAbs = absGated.reduce((a, b) => a + b, 0) / absGated.length;
+  const relThreshold = loudnessOf(meanAbs) - 10;
+  const relGated = absGated.filter((p) => loudnessOf(p) > relThreshold);
+  const finalSet = relGated.length ? relGated : absGated;
+  const meanFinal = finalSet.reduce((a, b) => a + b, 0) / finalSet.length;
+  return loudnessOf(meanFinal);
+}
+
 async function analyzeAudio(file) {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -528,14 +662,7 @@ async function analyzeAudio(file) {
     src.connect(hs); hs.connect(hp); hp.connect(off.destination);
     src.start(0);
     const filtered = await off.startRendering();
-    let wSumSq = 0, wn = 0;
-    for (let c = 0; c < filtered.numberOfChannels; c++) {
-      const d = filtered.getChannelData(c);
-      for (let i = 0; i < d.length; i++) wSumSq += d[i] * d[i];
-      wn += d.length;
-    }
-    const meanSq = wSumSq / wn;
-    const lufs = meanSq > 0 ? -0.691 + 10 * Math.log10(meanSq) : -100;
+    const lufs = gatedIntegratedLoudness(filtered);
     try { ctx.close(); } catch (_) {}
     return { sampleRate, rms, lufs, peaks };
   } catch (_) {
