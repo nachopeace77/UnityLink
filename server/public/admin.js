@@ -233,7 +233,7 @@ function renderTracks() {
       <div class="tools">
         <button class="lockBadge ${eff ? 'locked' : 'unlocked'}" data-act="lock" type="button" ${p.locked ? 'disabled' : ''}
           title="${p.locked ? t('by_project').replace(/<[^>]+>/g, '') : tr.locked ? t('lockd') : t('free')}">${eff ? ICON.lock : ICON.unlock}</button>
-        ${typeof tr.lufs !== 'number' || typeof tr.rms !== 'number' ? `<button class="iconBtn" data-act="analyze" type="button" title="${t('recalc')}">${ICON.gauge}</button>` : ''}
+        <button class="iconBtn" data-act="analyze" type="button" title="${t('recalc')}">${ICON.gauge}</button>
         <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>${counts[tr.id] ? `<span class="chip" style="margin:0">${counts[tr.id]}</span>` : ''}
         <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
         <button class="iconBtn danger" data-act="del" type="button" title="${t('del')}">${ICON.trash}</button>
@@ -448,7 +448,10 @@ $('#tList').addEventListener('click', async (e) => {
       const blob = await r.blob();
       const a = await analyzeAudio(blob);
       if (a.lufs == null || a.rms == null) throw new Error('analyze_failed');
-      await patch({ tracks: { [id]: { sampleRate: a.sampleRate, lufs: a.lufs, rms: a.rms, peaks: a.peaks } } }, true);
+      const patchBody = { sampleRate: a.sampleRate, lufs: a.lufs, rms: a.rms, peaks: a.peaks };
+      // si a la canción le faltaba la duración (p. ej. falló al subirla hace tiempo), la completamos acá también
+      if (!S.p.tracks[i].duration && a.duration) patchBody.duration = a.duration;
+      await patch({ tracks: { [id]: patchBody } }, true);
       toast(t('recalc_done'));
     } catch (_) {
       toast(t('recalc_err'));
@@ -639,13 +642,35 @@ function gatedIntegratedLoudness(buf) {
   return loudnessOf(meanFinal);
 }
 
+// Lee el sample rate real del chunk "fmt " de un WAV directamente de los bytes,
+// sin pasar por decodeAudioData (algunos navegadores re-muestrean el audio
+// decodificado a la frecuencia nativa del AudioContext, p. ej. 48 kHz, y
+// reportan esa frecuencia en vez de la real del archivo — esto evita ese bug).
+function readWavSampleRate(arrayBuffer) {
+  try {
+    const dv = new DataView(arrayBuffer);
+    if (dv.getUint32(0, false) !== 0x52494646 || dv.getUint32(8, false) !== 0x57415645) return null; // "RIFF"..."WAVE"
+    let off = 12;
+    while (off + 8 <= dv.byteLength) {
+      const id = dv.getUint32(off, false);
+      const size = dv.getUint32(off + 4, true);
+      if (id === 0x666d7420) return dv.getUint32(off + 12, true); // "fmt " -> sampleRate @ +4 dentro del chunk
+      off += 8 + size + (size % 2);
+    }
+  } catch (_) {}
+  return null;
+}
+
 async function analyzeAudio(file) {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const ctx = new AC();
-    const audioBuf = await ctx.decodeAudioData(await file.arrayBuffer());
-    const sampleRate = audioBuf.sampleRate;
+    const arrayBuffer = await file.arrayBuffer();
+    const realSampleRate = readWavSampleRate(arrayBuffer.slice(0));
+    const audioBuf = await ctx.decodeAudioData(arrayBuffer);
+    const sampleRate = realSampleRate || audioBuf.sampleRate;
+    const duration = audioBuf.duration;
     const peaks = computePeaks(audioBuf);
     let sumSq = 0, n = 0;
     for (let c = 0; c < audioBuf.numberOfChannels; c++) {
@@ -654,19 +679,26 @@ async function analyzeAudio(file) {
       n += d.length;
     }
     const rms = sumSq > 0 ? 20 * Math.log10(Math.sqrt(sumSq / n)) : -100;
-    const off = new OAC(audioBuf.numberOfChannels, audioBuf.length, sampleRate);
+    // Filtro K-weighting (ITU-R BS.1770 / EBU R128) con los coeficientes exactos
+    // (frecuencia/ganancia/Q) que reproducen la curva oficial al conectarlos a
+    // los filtros estándar "highshelf"/"highpass" — antes usábamos valores
+    // aproximados (1500 Hz / Q por defecto) que daban ~1 dB de diferencia con
+    // Samply; con estos, los dos coinciden.
+    const off = new OAC(audioBuf.numberOfChannels, audioBuf.length, audioBuf.sampleRate);
     const src = off.createBufferSource();
     src.buffer = audioBuf;
-    const hs = off.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 1500; hs.gain.value = 4;
-    const hp = off.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 38; hp.Q.value = 0.5;
+    const hs = off.createBiquadFilter();
+    hs.type = 'highshelf'; hs.frequency.value = 1681.9744509555319; hs.gain.value = 3.99984385397; hs.Q.value = 0.7071752369554193;
+    const hp = off.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 38.13547087613982; hp.Q.value = 0.5003270373238773;
     src.connect(hs); hs.connect(hp); hp.connect(off.destination);
     src.start(0);
     const filtered = await off.startRendering();
     const lufs = gatedIntegratedLoudness(filtered);
     try { ctx.close(); } catch (_) {}
-    return { sampleRate, rms, lufs, peaks };
+    return { sampleRate, duration, rms, lufs, peaks };
   } catch (_) {
-    return { sampleRate: 0, rms: null, lufs: null, peaks: null };
+    return { sampleRate: 0, duration: 0, rms: null, lufs: null, peaks: null };
   }
 }
 
@@ -688,8 +720,10 @@ async function upload(file, projectId) {
       hashes.push(hexOf(await crypto.subtle.digest('SHA-256', await file.slice(n * PART, Math.min(file.size, (n + 1) * PART)).arrayBuffer())));
       bar.style.width = `${((n + 1) / parts) * 10}%`;
     }
-    const duration = await probeDuration(file);
     const analysis = await analyzeAudio(file);
+    // la duración sale del audio ya decodificado (confiable); probeDuration (vía
+    // <audio>.loadedmetadata) queda solo como respaldo si el decode falló
+    const duration = analysis.duration || (await probeDuration(file));
     const start = await api(`/api/admin/projects/${projectId}/uploads`, { method: 'POST',
       body: { filename: file.name, size: file.size, partHashes: hashes, duration, title: file.name.replace(/\.[^.]+$/, ''),
         sampleRate: analysis.sampleRate, lufs: analysis.lufs, rms: analysis.rms, peaks: analysis.peaks } });
