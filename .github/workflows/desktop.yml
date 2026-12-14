@@ -6,6 +6,11 @@ name: Build UnityLink Studio (desktop)
 # link /releases/latest/download/... nunca cambie aunque haya una version nueva.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Opcional: version ya publicada (ej. v1.1.13) a la que agregar los instaladores"
+        required: false
+        default: ""
   push:
     tags: ["v*"]
 
@@ -24,7 +29,10 @@ jobs:
             os: windows-latest
             script: dist:win
           - name: macOS
-            os: macos-latest
+            # Mac Intel: las Mac arm64 de GitHub suelen estar saturadas (los
+            # trabajos se cancelaban sin arrancar). El .dmg sale universal
+            # (Intel + Apple Silicon) igual, porque electron-builder arma ambos.
+            os: macos-15-intel
             script: dist:mac
 
     steps:
@@ -69,9 +77,10 @@ jobs:
           if-no-files-found: error
 
       - name: Publicar release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             desktop/dist/*.exe
             desktop/dist/*.dmg

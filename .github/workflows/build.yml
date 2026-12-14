@@ -6,6 +6,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Opcional: version ya publicada (ej. v1.1.13) a la que agregar los instaladores"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -31,7 +36,9 @@ jobs:
           - name: Windows
             os: windows-latest
           - name: macOS
-            os: macos-latest
+            # Mac Intel (las arm64 suelen estar saturadas); el plugin sale
+            # universal igual: CMakeLists pide arm64;x86_64.
+            os: macos-15-intel
           - name: Linux
             os: ubuntu-22.04
 
@@ -47,6 +54,7 @@ jobs:
         run: |
           VER="${GITHUB_REF_NAME#v}"
           if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then VER="1.1.1"; fi
+          if [[ -n "${{ inputs.release_tag }}" ]]; then VER="${{ inputs.release_tag }}"; VER="${VER#v}"; fi
           echo "UNITYLINK_VERSION=${VER}" >> "${GITHUB_ENV}"
           echo "Version resuelta: ${VER}"
 
@@ -150,7 +158,8 @@ jobs:
           path: dist/*
 
       - name: Publicar release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: dist/*
