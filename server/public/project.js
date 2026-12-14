@@ -208,7 +208,7 @@ function placeCommentsPanel() {
 function toggleComments(i) {
   if (i === S.idx) {
     S.cmtOpen = !S.cmtOpen;
-    if (S.cmtOpen) markCommentsRead(i);
+    if (S.cmtOpen) { markCommentsRead(i); loadComments(); }
     renderTracks();
   } else {
     S.cmtOpen = true;
@@ -405,13 +405,23 @@ document.addEventListener('keydown', (e) => {
 let cmtsForTrack = null;
 async function loadComments() {
   const tr = S.album.tracks[S.idx];
+  if (!tr) return;
+  const trackId = tr.id;
   // Si cambiamos de canción, sí arrancamos de cero (los comentarios viejos
   // no son de esta canción). Si es solo el refresco automático sobre la
   // misma canción, no borramos nada: eso es lo que causaba el parpadeo.
-  if (cmtsForTrack !== tr.id) { S.comments = []; cmtsForTrack = tr.id; renderComments(); }
+  if (cmtsForTrack !== trackId) { S.comments = []; cmtsForTrack = trackId; renderComments(); }
   try {
-    const r = await fetch(`/api/p/${token}/comments/${tr.id}`);
-    if (r.ok && S.album.tracks[S.idx] === tr) {
+    const r = await fetch(`/api/p/${token}/comments/${trackId}`);
+    // Ojo: entre que pedimos esto y que responde el servidor, el refresco
+    // automático de cada 8s puede haber reemplazado S.album por un objeto
+    // nuevo (mismos datos, otra instancia). Antes comparábamos la canción
+    // por identidad de objeto y eso descartaba la respuesta aunque siguiera
+    // siendo la misma canción, dejando el panel vacío para siempre. Ahora
+    // comparamos por id: solo descartamos si el cliente de verdad cambió de
+    // canción mientras esperábamos.
+    const current = S.album && S.album.tracks[S.idx];
+    if (r.ok && current && current.id === trackId) {
       const fresh = await r.json();
       if (JSON.stringify(fresh) === JSON.stringify(S.comments)) return;
       S.comments = fresh;
@@ -547,8 +557,15 @@ setInterval(async () => {
     const active2 = document.activeElement;
     if (active2 && (active2.tagName === 'INPUT' || active2.tagName === 'TEXTAREA')) return;
     // Si no cambió nada, no volvemos a dibujar: evita el parpadeo de
-    // reconstruir la lista de canciones cada 8s sin necesidad.
-    if (JSON.stringify(fresh) === JSON.stringify(S.album)) return;
+    // reconstruir la lista de canciones cada 8s sin necesidad. Igual
+    // reintentamos los comentarios por separado (loadComments tiene su
+    // propio chequeo de "no cambió nada" y no parpadea): si una vuelta
+    // anterior perdió la respuesta por una carrera con este mismo refresco,
+    // esto la recupera sola dentro de los próximos 8s.
+    if (JSON.stringify(fresh) === JSON.stringify(S.album)) {
+      if (S.cmtOpen && S.idx >= 0) loadComments();
+      return;
+    }
     // si cambió el orden de las canciones (acá o desde el estudio), seguimos
     // apuntando a la misma canción que estaba sonando, no a su índice viejo
     const playingId = S.idx >= 0 && S.album.tracks[S.idx] ? S.album.tracks[S.idx].id : null;
