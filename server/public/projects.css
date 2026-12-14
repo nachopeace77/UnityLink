@@ -23,7 +23,8 @@ main.wide { max-width: 1080px; }
 
 /* Lista de canciones */
 .tracks { list-style: none; margin: 0; padding: 8px; }
-.trk { display: grid; grid-template-columns: 32px 34px 1fr auto auto auto; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 12px; cursor: pointer; transition: background .15s ease; }
+.trk { display: grid; grid-template-columns: 32px 34px 1fr auto auto auto auto; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 12px; cursor: pointer; transition: background .15s ease; }
+.trk .approveBtn { padding: 7px 13px; font-size: 11px; }
 .infoWrap { position: relative; display: inline-flex; }
 .iconBtn.info { width: 30px; height: 30px; font-size: 16px; line-height: 1; }
 .infoPop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 8; min-width: 150px; background: var(--bg2); border: 1px solid var(--edge); border-radius: 10px; padding: 10px 12px; box-shadow: 0 20px 44px -10px rgba(0,0,0,.55); }
@@ -54,43 +55,35 @@ main.wide { max-width: 1080px; }
 .iconBtn.locked { color: var(--dim); }
 .iconBtn.locked:hover { border-color: var(--edge); }
 
-/* Reproductor fijo (siempre anclado abajo, como Samply: nunca tapa el texto
-   porque las pantallas que lo usan reservan espacio abajo, ver #project/#album) */
+/* Reproductor fijo (siempre anclado abajo, estilo minimalista tipo Samply:
+   tapa portada + título, controles, forma de onda y volumen en una sola fila;
+   nunca tapa el texto porque las pantallas que lo usan reservan espacio abajo,
+   ver #project/#album) */
 .bar { position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 5;
   width: calc(100% - 2 * clamp(16px, 4vw, 40px)); max-width: 1000px; margin: 0 auto;
-  padding: 12px 18px; border-radius: var(--r);
+  padding: 10px 16px; border-radius: var(--r);
   background: linear-gradient(180deg, rgba(20,26,38,.97), rgba(12,16,25,.97));
   box-shadow: 0 20px 50px -14px rgba(0,0,0,.65);
-  display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
-#project, #album { padding-bottom: 140px; }
-.ctl { display: flex; align-items: center; gap: 8px; }
-.play { width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--grad); color: #04110e; cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center; }
-.play svg { width: 22px; height: 22px; }
-.seekWrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.seekTop { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
-.seekTop .now { font-weight: 600; }
-.times { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.seek { position: relative; height: 40px; cursor: pointer; touch-action: none; }
+  display: flex; align-items: center; gap: 14px; }
+#project, #album { padding-bottom: 116px; }
+.barTrack { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 190px; }
+.barCover { width: 40px; height: 40px; border-radius: 9px; flex: none; background: var(--bg2) center/cover no-repeat;
+  border: 1px solid var(--edge); }
+.barTrack .now { font-size: 13.5px; font-weight: 600; min-width: 0; }
+.ctl { display: flex; align-items: center; gap: 4px; flex: none; }
+.iconBtn.plain { border-color: transparent; background: transparent; }
+.iconBtn.plain:hover { border-color: rgba(46,242,201,.6); }
+.play { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--grad); color: #04110e; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.play svg { width: 19px; height: 19px; }
+.time { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; min-width: 32px; }
+#cur { text-align: right; }
+.seek { position: relative; flex: 1; min-width: 0; height: 34px; cursor: pointer; touch-action: none; }
 .seek canvas#wave { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.seek .pin { position: absolute; top: 2px; width: 3px; height: 32px; margin-left: -1.5px; border-radius: 2px; background: var(--amber); opacity: .9; z-index: 2; }
+.seek .pin { position: absolute; top: 1px; width: 3px; height: 28px; margin-left: -1.5px; border-radius: 2px; background: var(--amber); opacity: .9; z-index: 2; }
+.volBtn { flex: none; }
 
-/* Versiones y aprobación */
-.verCard { padding: 20px 22px; margin-bottom: 14px; }
-.verHead { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.verIcon { width: 36px; height: 36px; border-radius: 11px; display: flex; align-items: center; justify-content: center; flex: none;
-  background: linear-gradient(135deg, rgba(63,169,255,.22), rgba(46,242,201,.18)); border: 1px solid rgba(46,242,201,.25); }
-.verTitle { font-size: 15.5px; font-weight: 600; }
-.verSub { font-size: 12px; color: var(--dim); margin-top: 1px; }
-.verTimeline { position: relative; padding-left: 18px; }
-.verTimeline::before { content: ''; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 1.5px; background: var(--edge); }
-.verItem { position: relative; padding: 10px 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-.verItem::before { content: ''; position: absolute; left: -18px; top: 50%; transform: translateY(-50%); width: 9px; height: 9px;
-  border-radius: 50%; background: var(--bg2); border: 2px solid var(--dim); }
-.verItem.on::before { background: var(--mint); border-color: var(--mint); box-shadow: 0 0 0 4px rgba(46,242,201,.15); }
-.verLeft { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.verLabel { font-size: 12.5px; font-weight: 700; letter-spacing: .04em; color: var(--text); }
-.verMeta { font-size: 12.5px; color: var(--dim); }
+/* Aprobación (botón inline en cada fila de canción) */
 .approveBtn { font: inherit; font-weight: 600; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; padding: 8px 15px;
   border-radius: 99px; border: 1px solid var(--edge); background: transparent; color: var(--text); cursor: pointer; white-space: nowrap; flex: none; }
 .approveBtn.approved { background: rgba(46,242,201,.14); border-color: rgba(46,242,201,.5); color: var(--mint); }
@@ -195,11 +188,14 @@ main.wide { max-width: 1080px; }
 @media (max-width: 720px) {
   .hero { grid-template-columns: 1fr; gap: 18px; margin-top: 2vh; }
   .hero .cover { max-width: 300px; }
-  .trk { grid-template-columns: 26px 28px 1fr auto; padding: 12px 8px; }
+  .trk { grid-template-columns: 26px 28px 1fr auto auto; padding: 12px 8px; gap: 8px; }
   .trk .dur { display: none; }
-  .bar { width: calc(100% - 24px); grid-template-columns: 1fr; gap: 10px; padding: 10px 14px; }
-  .ctl { justify-content: center; order: 2; }
-  #project, #album { padding-bottom: 210px; }
+  .trk .infoWrap { display: none; }
+  .trk .approveBtn { padding: 6px 10px; font-size: 10px; }
+  .bar { width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 14px; }
+  .barTrack, .volBtn { display: none; }
+  .ctl { width: 100%; justify-content: center; }
+  #project, #album { padding-bottom: 150px; }
   .edit { grid-template-columns: 1fr; }
   .edit .coverPick { max-width: 240px; }
   .atrk { grid-template-columns: 26px 1fr; }

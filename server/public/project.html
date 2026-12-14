@@ -69,8 +69,6 @@
 
     <div class="card"><ol class="tracks" id="tracks"></ol></div>
 
-    <div id="versions" class="hidden"></div>
-
     <div class="cmts card">
       <div class="eyebrow" data-i18n="notes_title">COMENTARIOS PARA EL ESTUDIO</div>
       <div class="sub"><span data-i18n="notes_on">Sobre</span> <b id="cmtTrack" style="color:var(--text)"></b> · <span data-i18n="notes_sub">cada comentario queda marcado en el minuto exacto.</span></div>
@@ -84,15 +82,21 @@
     </div>
 
     <div class="bar card">
+      <div class="barTrack">
+        <div class="barCover" id="barCover" aria-hidden="true"></div>
+        <span class="now ell" id="nowTitle">—</span>
+      </div>
       <div class="ctl">
-        <button class="iconBtn" id="prev" type="button" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+        <button class="iconBtn plain" id="prev" type="button" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
         <button class="play" id="playBtn" type="button" aria-label="Play"><svg id="playIco" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>
-        <button class="iconBtn" id="next" type="button" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+        <button class="iconBtn plain" id="next" type="button" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
       </div>
-      <div class="seekWrap">
-        <div class="seekTop"><span class="now ell" id="nowTitle">—</span><span class="times"><span id="cur">00:00</span> / <span id="dur">00:00</span></span></div>
-        <div class="seek" id="seek"><canvas id="wave"></canvas><div id="pins"></div></div>
-      </div>
+      <span class="time" id="cur">00:00</span>
+      <div class="seek" id="seek"><canvas id="wave"></canvas><div id="pins"></div></div>
+      <span class="time" id="dur">00:00</span>
+      <button class="iconBtn plain volBtn" id="volBtn" type="button" aria-label="Volumen">
+        <svg id="volIco" viewBox="0 0 24 24"><path fill="currentColor" d="M5 9v6h4l5 5V4L9 9H5zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.06A4.5 4.5 0 0 0 18.5 12z"/></svg>
+      </button>
     </div>
   </section>
 </main>
