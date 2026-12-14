@@ -44,7 +44,7 @@ const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
 const token = (location.pathname.match(/\/p\/([A-Za-z0-9]{16,40})/) || [])[1];
 const audio = $('#audio');
-const S = { album: null, idx: -1, comments: [], durations: {}, infoOpen: null, cmtOpen: false };
+const S = { album: null, idx: -1, comments: [], durations: {}, cmtOpen: false };
 
 const ICON = {
   play: '<path d="M8 5v14l11-7z" fill="currentColor"/>',
@@ -164,19 +164,15 @@ function renderTracks() {
     <li class="trk${i === S.idx ? ' on' : ''}${S.cmtOpen && i !== S.idx ? ' hiddenRow' : ''}" data-i="${i}">
       <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
       <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
-        <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)].filter(Boolean).map((x) => `<span class="pill">${x}</span>`).join('')}</div></div>
+        <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate),
+          typeof tr.lufs === 'number' ? `LUFS ${tr.lufs.toFixed(1)}` : '',
+          typeof tr.rms === 'number' ? `RMS ${tr.rms.toFixed(1)} dB` : '']
+          .filter(Boolean).map((x) => `<span class="pill">${x}</span>`).join('')}</div></div>
       <button class="cmtBtn${S.cmtOpen && i === S.idx ? ' on' : ''}" type="button" data-cmt="${i}" aria-label="${t('comment_btn')}">
         <svg viewBox="0 0 24 24">${ICON.comment}</svg><span class="lbl">${t('comment_btn')}</span>
       </button>
       <button class="approveBtn${tr.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${tr.id}">${tr.approved ? t('approved') : t('approve')}</button>
       <span class="dur">${dur(tr) ? fmt(dur(tr)) : ''}</span>
-      <span class="infoWrap">
-        <button class="iconBtn info" data-info="${i}" type="button" aria-label="LUFS y RMS" title="LUFS y RMS">⋯</button>
-        ${S.infoOpen === i ? `<div class="infoPop">
-            <div class="infoRow"><span>LUFS</span><b>${typeof tr.lufs === 'number' ? tr.lufs.toFixed(1) : '—'}</b></div>
-            <div class="infoRow"><span>RMS</span><b>${typeof tr.rms === 'number' ? tr.rms.toFixed(1) + ' dB' : '—'}</b></div>
-          </div>` : ''}
-      </span>
       <button class="iconBtn" data-dl="${i}" type="button" title="${t('download')}" aria-label="${t('download')}">
         <svg viewBox="0 0 24 24">${ICON.dl}</svg></button>
       <span class="lockBadge ${tr.locked ? 'locked' : 'unlocked'}" title="${tr.locked ? t('locked') : t('unlocked')}" aria-hidden="true">
@@ -226,8 +222,6 @@ function select(i, autoplay) {
 }
 
 $('#tracks').addEventListener('click', async (e) => {
-  const info = e.target.closest('[data-info]');
-  if (info) { e.stopPropagation(); const i = Number(info.dataset.info); S.infoOpen = S.infoOpen === i ? null : i; renderTracks(); return; }
   const cmtBtn = e.target.closest('[data-cmt]');
   if (cmtBtn) { e.stopPropagation(); toggleComments(Number(cmtBtn.dataset.cmt)); return; }
   const dl = e.target.closest('[data-dl]');
@@ -255,7 +249,6 @@ $('#tracks').addEventListener('click', async (e) => {
   const i = Number(li.dataset.i);
   if (i === S.idx) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); } else select(i, true);
 });
-document.addEventListener('click', (e) => { if (S.infoOpen != null && !e.target.closest('.infoWrap')) { S.infoOpen = null; renderTracks(); } });
 $('#lockOk').addEventListener('click', () => $('#lockModal').classList.add('hidden'));
 $('#lockBack')?.addEventListener('click', () => $('#lockModal').classList.add('hidden'));
 $('#lockModal').addEventListener('click', (e) => { if (e.target.id === 'lockModal') $('#lockModal').classList.add('hidden'); });
