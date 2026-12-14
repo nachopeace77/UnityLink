@@ -161,7 +161,7 @@ window.addEventListener('resize', scheduleWaveRedraw);
 function renderTracks() {
   const ol = $('#tracks');
   ol.innerHTML = S.album.tracks.map((tr, i) => `
-    <li class="trk${i === S.idx ? ' on' : ''}" data-i="${i}">
+    <li class="trk${i === S.idx ? ' on' : ''}${S.cmtOpen && i !== S.idx ? ' hiddenRow' : ''}" data-i="${i}">
       <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
       <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
         <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)].filter(Boolean).map((x) => `<span class="pill">${x}</span>`).join('')}</div></div>

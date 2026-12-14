@@ -42,6 +42,9 @@ main.wide { max-width: 1080px; }
 .spec { color: var(--mint); }
 .trk:hover { background: rgba(255,255,255,.035); }
 .trk.on { background: linear-gradient(90deg, rgba(63,169,255,.1), rgba(46,242,201,.06)); }
+/* Con el panel de comentarios abierto solo se ve la canción seleccionada
+   y su caja de notas justo debajo; el resto de la lista se oculta. */
+.trk.hiddenRow { display: none; }
 .trk .trkNum { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; color: var(--dim); background: rgba(255,255,255,.05); flex: none; }
 .trk.on .trkNum { background: var(--grad); color: #04110e; }
