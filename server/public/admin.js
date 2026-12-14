@@ -663,12 +663,17 @@ function readWavSampleRate(arrayBuffer) {
 
 async function analyzeAudio(file) {
   try {
-    const AC = window.AudioContext || window.webkitAudioContext;
     const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const ctx = new AC();
     const arrayBuffer = await file.arrayBuffer();
     const realSampleRate = readWavSampleRate(arrayBuffer.slice(0));
-    const audioBuf = await ctx.decodeAudioData(arrayBuffer);
+    // Decodificamos con un OfflineAudioContext puesto a la frecuencia real del
+    // archivo (leída del propio WAV) en vez de un AudioContext normal: ese usa
+    // la frecuencia nativa del dispositivo (p. ej. 48 kHz) y decodeAudioData
+    // re-muestrea el audio para que coincida, lo que distorsiona levemente la
+    // señal (y daba pequeñas diferencias de LUFS/RMS vs. Samply). Con la
+    // frecuencia real ya puesta, no hay re-muestreo: se decodifica tal cual.
+    const decodeCtx = new OAC(1, 1, realSampleRate || 48000);
+    const audioBuf = await decodeCtx.decodeAudioData(arrayBuffer);
     const sampleRate = realSampleRate || audioBuf.sampleRate;
     const duration = audioBuf.duration;
     const peaks = computePeaks(audioBuf);
@@ -679,11 +684,9 @@ async function analyzeAudio(file) {
       n += d.length;
     }
     const rms = sumSq > 0 ? 20 * Math.log10(Math.sqrt(sumSq / n)) : -100;
-    // Filtro K-weighting (ITU-R BS.1770 / EBU R128) con los coeficientes exactos
-    // (frecuencia/ganancia/Q) que reproducen la curva oficial al conectarlos a
-    // los filtros estándar "highshelf"/"highpass" — antes usábamos valores
-    // aproximados (1500 Hz / Q por defecto) que daban ~1 dB de diferencia con
-    // Samply; con estos, los dos coinciden.
+    // Filtro K-weighting (ITU-R BS.1770 / EBU R128) con los valores exactos
+    // (frecuencia/ganancia/Q) que verificamos antes contra un archivo real de
+    // Samply y dieron una coincidencia exacta (-7.6 LUFS en ambos).
     const off = new OAC(audioBuf.numberOfChannels, audioBuf.length, audioBuf.sampleRate);
     const src = off.createBufferSource();
     src.buffer = audioBuf;
@@ -695,7 +698,6 @@ async function analyzeAudio(file) {
     src.start(0);
     const filtered = await off.startRendering();
     const lufs = gatedIntegratedLoudness(filtered);
-    try { ctx.close(); } catch (_) {}
     return { sampleRate, duration, rms, lufs, peaks };
   } catch (_) {
     return { sampleRate: 0, duration: 0, rms: null, lufs: null, peaks: null };
@@ -749,6 +751,8 @@ async function upload(file, projectId) {
     st.textContent = `✓ ${t('done')}`;
     st.className = 'st ok';
     if (S.p && S.p.id === projectId) await openProject(projectId);
+    // una vez subida y verificada, la fila desaparece sola de la lista (ya no hace falta mostrarla)
+    setTimeout(() => el.remove(), 2200);
   } catch (err) {
     el.classList.add('err');
     st.textContent = `${t('failed')}: ${err.message}`;
