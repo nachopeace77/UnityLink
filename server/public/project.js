@@ -164,9 +164,7 @@ function renderTracks() {
     <li class="trk${i === S.idx ? ' on' : ''}${S.cmtOpen && i !== S.idx ? ' hiddenRow' : ''}" data-i="${i}">
       <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
       <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
-        <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate),
-          typeof tr.lufs === 'number' ? `LUFS ${tr.lufs.toFixed(1)}` : '',
-          typeof tr.rms === 'number' ? `RMS ${tr.rms.toFixed(1)} dB` : '']
+        <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)]
           .filter(Boolean).map((x) => `<span class="pill">${x}</span>`).join('')}</div></div>
       <div class="trkActions">
         <span class="dur">${dur(tr) ? fmt(dur(tr)) : '--:--'}</span>
@@ -200,7 +198,23 @@ function toggleComments(i) {
   else { S.cmtOpen = true; select(i, false); }
 }
 
-function setPlayIcon() { $('#playIco').innerHTML = audio.paused ? ICON.play : ICON.pause; renderTracks(); }
+// Actualiza solo el ícono de play/pausa de cada fila (sin reconstruir toda la
+// lista): antes esto llamaba a renderTracks() en cada play/pausa, lo que
+// volvía a armar el <ol> entero y de paso desconectaba el panel de
+// comentarios (quedaba "huérfano" fuera de la página) si estaba abierto.
+function setPlayIcon() {
+  $('#playIco').innerHTML = audio.paused ? ICON.play : ICON.pause;
+  if (!S.album) return;
+  document.querySelectorAll('#tracks .trk').forEach((li) => {
+    const i = Number(li.dataset.i);
+    const num = li.querySelector('.trkNum');
+    const tr = S.album.tracks[i];
+    if (!num || !tr) return;
+    num.innerHTML = i === S.idx && !audio.paused
+      ? `<svg viewBox="0 0 24 24" width="15" height="15">${ICON.pause}</svg>`
+      : tr.n;
+  });
+}
 
 function select(i, autoplay) {
   const a = S.album;

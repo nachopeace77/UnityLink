@@ -215,8 +215,6 @@ function renderTracks() {
       fmtHz(tr.sampleRate) ? `<span class="pill">${fmtHz(tr.sampleRate)}</span>` : '',
       `<span class="pill">${mb(tr.size)}</span>`,
       `<span class="pill ok" title="${t('verified')}">✓</span>`,
-      `<span class="pill spec">${typeof tr.lufs === 'number' ? tr.lufs.toFixed(1) + ' LUFS' : 'LUFS —'}</span>`,
-      `<span class="pill spec">${typeof tr.rms === 'number' ? tr.rms.toFixed(1) + ' dB RMS' : 'RMS —'}</span>`,
       tr.approved ? `<span class="pill approvedPill">✓ ${t('approved_by_client')}</span>` : '',
     ].filter(Boolean).join('');
     const playingHere = S.playing === tr.id && !audio.paused;
