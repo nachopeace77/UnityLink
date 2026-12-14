@@ -68,6 +68,15 @@ main.wide { max-width: 1080px; }
   display: flex; align-items: center; gap: 14px; }
 #project, #album { padding-bottom: 116px; }
 .barTrack { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 190px; }
+/* Panel de admin: la onda va envuelta en .seekWrap (título+tiempos arriba, onda abajo);
+   necesita flex:1 para estirarse igual que .seek lo hace en el panel de cliente */
+.seekWrap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.seekTop { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.seekTop .now { font-size: 13.5px; font-weight: 600; min-width: 0; }
+.seekTop .times { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+/* dentro de .seekWrap (columna) .seek no debe heredar flex:1 vertical (eso la colapsaba a 0 de alto);
+   se estira solo en ancho (stretch por defecto) y conserva su alto fijo de 34px */
+.seekWrap .seek { flex: none; width: 100%; }
 .barCover { width: 40px; height: 40px; border-radius: 9px; flex: none; background: var(--bg2) center/cover no-repeat;
   border: 1px solid var(--edge); }
 .barTrack .now { font-size: 13.5px; font-weight: 600; min-width: 0; }
