@@ -28,6 +28,7 @@ const I18N = {
     hashing: 'Preparando verificación…', uploading: 'Subiendo', checking: 'Verificando…', done: 'Subido y verificado', failed: 'Error',
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
     up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', leave: 'Hay subidas en curso. ¿Salir igual?',
+    recalc: 'Calcular LUFS/RMS', recalc_doing: 'Calculando…', recalc_done: 'LUFS/RMS calculado', recalc_err: 'No se pudo calcular',
     cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
     dl_nav: 'Descargas', dl_eyebrow: 'SOLO PARA TI', dl_title: 'Descargas',
     dl_lead: 'Estos links son permanentes: siempre apuntan a la última versión compilada, aunque la actualices más adelante.',
@@ -53,6 +54,7 @@ const I18N = {
     hashing: 'Preparing verification…', uploading: 'Uploading', checking: 'Verifying…', done: 'Uploaded and verified', failed: 'Error',
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
     up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', leave: 'Uploads are in progress. Leave anyway?',
+    recalc: 'Calculate LUFS/RMS', recalc_doing: 'Calculating…', recalc_done: 'LUFS/RMS calculated', recalc_err: 'Could not calculate',
     cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
     dl_nav: 'Downloads', dl_eyebrow: 'JUST FOR YOU', dl_title: 'Downloads',
     dl_lead: 'These links are permanent: they always point to the latest build, even after you update it later on.',
@@ -78,6 +80,7 @@ const ICON = {
   unlock: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5h2a3 3 0 0 1 6 0v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5z"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>',
+  gauge: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a9 9 0 0 0-9 9c0 2.4.98 4.58 2.56 6.15l1.41-1.41A6.98 6.98 0 0 1 5 12a7 7 0 0 1 14 0 6.98 6.98 0 0 1-1.97 4.74l1.41 1.41A9 9 0 0 0 12 3zm-.5 4v5.5l4 2.4-.75 1.23-4.75-2.86V7z"/></svg>',
 };
 
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); $(id).classList.remove('hidden'); window.scrollTo(0, 0); }
@@ -222,6 +225,7 @@ function renderTracks() {
       <div class="tools">
         <button class="btn small${eff ? '' : ' ghost'}" data-act="lock" type="button" ${p.locked ? 'disabled title="' + t('lock_all_on').replace(/<[^>]+>/g, '') + '"' : ''}
           style="${eff ? 'color:var(--amber);border-color:var(--amber)' : 'color:var(--mint)'}">${eff ? ICON.lock.replace('<svg', '<svg width="14" height="14"') : ICON.unlock.replace('<svg', '<svg width="14" height="14"')} ${p.locked ? t('by_project') : tr.locked ? t('lockd') : t('free')}</button>
+        ${typeof tr.lufs !== 'number' || typeof tr.rms !== 'number' ? `<button class="iconBtn" data-act="analyze" type="button" title="${t('recalc')}">${ICON.gauge}</button>` : ''}
         <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>${counts[tr.id] ? `<span class="chip" style="margin:0">${counts[tr.id]}</span>` : ''}
         <button class="iconBtn" data-act="play" type="button" title="${t('listen')}">${S.playing === tr.id ? ICON.pause : ICON.play}</button>
         <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
@@ -401,6 +405,24 @@ $('#tList').addEventListener('click', async (e) => {
   const act = b.dataset.act;
   if (act === 'play') return playTrack(id);
   if (act === 'lock') return patch({ tracks: { [id]: { locked: !S.p.tracks[i].locked } } });
+  if (act === 'analyze') {
+    b.disabled = true;
+    b.innerHTML = '<span class="spinner" style="width:14px;height:14px;border-width:2px"></span>';
+    try {
+      const r = await fetch(`/media/admin/${S.p.id}/${id}`);
+      if (!r.ok) throw new Error('fetch_failed');
+      const blob = await r.blob();
+      const a = await analyzeAudio(blob);
+      if (a.lufs == null || a.rms == null) throw new Error('analyze_failed');
+      await patch({ tracks: { [id]: { sampleRate: a.sampleRate, lufs: a.lufs, rms: a.rms, peaks: a.peaks } } }, true);
+      toast(t('recalc_done'));
+    } catch (_) {
+      toast(t('recalc_err'));
+      b.disabled = false;
+      b.innerHTML = ICON.gauge;
+    }
+    return;
+  }
   if (act === 'up' && i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; return patch({ order: ids }, true); }
   if (act === 'down' && i < ids.length - 1) { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; return patch({ order: ids }, true); }
   if (act === 'chat') {

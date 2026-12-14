@@ -82,6 +82,12 @@ export class Studio extends DurableObject {
         if (!u) continue;
         if (u.title !== undefined) t.title = clean(u.title, 160) || t.title;
         if (u.locked !== undefined) t.locked = !!u.locked;
+        // Recalculo de LUFS/RMS para canciones que ya estaban subidas antes de
+        // que el admin calculara estos valores (o cuyo análisis falló al subir).
+        if (u.sampleRate !== undefined) t.sampleRate = Number(u.sampleRate) || t.sampleRate;
+        if (u.lufs !== undefined) t.lufs = Number.isFinite(u.lufs) ? Math.round(u.lufs * 10) / 10 : t.lufs;
+        if (u.rms !== undefined) t.rms = Number.isFinite(u.rms) ? Math.round(u.rms * 10) / 10 : t.rms;
+        if (u.peaks !== undefined) t.peaks = cleanPeaks(u.peaks) || t.peaks;
       }
     }
     p.updatedAt = Date.now();
