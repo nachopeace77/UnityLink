@@ -179,6 +179,20 @@ export class Studio extends DurableObject {
     return this.publicView(p, await this.commentCounts(p.id));
   }
 
+  // El cliente puede reordenar sus propias canciones arrastrándolas en su
+  // sección (mismo orden que ve el estudio, es la misma lista compartida).
+  async reorderByToken(token, order) {
+    const p = await this.projectByToken(token);
+    if (!p || !Array.isArray(order)) return null;
+    const byId = new Map(p.tracks.map((t) => [t.id, t]));
+    const ordered = order.map((tid) => byId.get(tid)).filter(Boolean);
+    for (const t of p.tracks) if (!ordered.includes(t)) ordered.push(t);
+    p.tracks = ordered;
+    p.updatedAt = Date.now();
+    await this.s.put('proj:' + p.id, p);
+    return this.publicView(p, await this.commentCounts(p.id));
+  }
+
   async viewByToken(token) {
     const p = await this.projectByToken(token);
     return p ? this.publicView(p, await this.commentCounts(p.id)) : null;

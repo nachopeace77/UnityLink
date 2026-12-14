@@ -193,6 +193,14 @@ export default {
       return v ? json(v) : json({ error: 'not_found' }, 404);
     }
 
+    // El cliente reordena las canciones de su proyecto (mismo orden que ve el estudio)
+    m = /^\/api\/p\/([A-Za-z0-9]{16,40})\/order$/.exec(p);
+    if (m && request.method === 'POST') {
+      const body = await readJson(request);
+      const v = await studio(env).reorderByToken(m[1], body.order);
+      return v ? json(v) : json({ error: 'bad_request' }, 400);
+    }
+
     // Manifest de instalación (PWA) propio de cada proyecto: el ícono que el
     // cliente agrega a su pantalla de inicio abre siempre este mismo proyecto.
     m = /^\/p\/([A-Za-z0-9]{16,40})\/manifest\.webmanifest$/.exec(p);

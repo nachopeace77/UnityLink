@@ -14,7 +14,7 @@ const I18N = {
     empty: 'Aún no hay comentarios en esta canción. Escribe lo que quieras cambiar: queda marcado en el minuto exacto.',
     lock_title: 'Descarga deshabilitada', lock_text: 'La descarga se activará de forma automática al completarse el pago correspondiente.',
     ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', unlocked: 'Descarga disponible', comment_btn: 'Comentario',
-    comments: 'Comentarios',
+    comments: 'Comentarios', reorder_hint: 'Mantené apretado el clic derecho y arrastrá para reordenar',
     need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
     err: 'No se pudo enviar. Revisa tu conexión.', play_err: 'Este navegador no puede reproducir este formato.',
     versions: 'versiones', approve: 'APROBAR', approved: '✓ APROBADA', approve_sent: 'Preferencia guardada', single_version: 'MASTER',
@@ -31,7 +31,7 @@ const I18N = {
     empty: 'No comments on this song yet. Write what you would like changed: it is stamped with the exact time.',
     lock_title: 'Download disabled', lock_text: 'The download will activate automatically once payment is completed.',
     ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', unlocked: 'Download available', comment_btn: 'Comment',
-    comments: 'Comments',
+    comments: 'Comments', reorder_hint: 'Hold the right-click and drag to reorder',
     need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
     err: 'Could not send. Check your connection.', play_err: 'This browser cannot play this format.',
     versions: 'versions', approve: 'APPROVE', approved: '✓ APPROVED', approve_sent: 'Preference saved', single_version: 'MASTER',
@@ -171,7 +171,7 @@ window.addEventListener('resize', scheduleWaveRedraw);
 function renderTracks() {
   const ol = $('#tracks');
   ol.innerHTML = S.album.tracks.map((tr, i) => `
-    <li class="trk${i === S.idx ? ' on' : ''}${S.cmtOpen && i !== S.idx ? ' hiddenRow' : ''}" data-i="${i}">
+    <li class="trk${i === S.idx ? ' on' : ''}${S.cmtOpen && i !== S.idx ? ' hiddenRow' : ''}" data-i="${i}" title="${t('reorder_hint')}">
       <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
       <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
         <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)]
@@ -277,6 +277,61 @@ $('#tracks').addEventListener('click', async (e) => {
   const i = Number(li.dataset.i);
   if (i === S.idx) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); } else select(i, true);
 });
+// ------------------------------------------------------------ reordenar con clic derecho
+// El clic izquierdo ya se usa para reproducir una canción, así que el
+// cliente reordena manteniendo apretado el clic DERECHO sobre una fila y
+// arrastrando hacia arriba o abajo; al soltar, esa canción pasa al lugar
+// donde quedó el cursor.
+let rDrag = null; // { fromI, row }
+function clearRDrag() {
+  if (rDrag?.row) rDrag.row.classList.remove('dragging');
+  document.querySelectorAll('#tracks .trk.dragOver').forEach((r) => r.classList.remove('dragOver'));
+  document.body.style.userSelect = '';
+  rDrag = null;
+}
+$('#tracks').addEventListener('mousedown', (e) => {
+  if (e.button !== 2 || !S.album) return;
+  const row = e.target.closest('.trk');
+  if (!row) return;
+  e.preventDefault();
+  rDrag = { fromI: Number(row.dataset.i), row };
+  row.classList.add('dragging');
+  document.body.style.userSelect = 'none';
+});
+document.addEventListener('mousemove', (e) => {
+  if (!rDrag) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const row = el && el.closest && el.closest('.trk');
+  document.querySelectorAll('#tracks .trk.dragOver').forEach((r) => r.classList.remove('dragOver'));
+  if (row && row !== rDrag.row) row.classList.add('dragOver');
+});
+document.addEventListener('contextmenu', (e) => { if (rDrag) e.preventDefault(); });
+document.addEventListener('mouseup', async (e) => {
+  if (!rDrag || e.button !== 2) return;
+  const fromI = rDrag.fromI;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const overRow = el && el.closest && el.closest('.trk');
+  clearRDrag();
+  if (!overRow || !S.album) return;
+  const toI = Number(overRow.dataset.i);
+  if (toI === fromI || Number.isNaN(toI) || Number.isNaN(fromI)) return;
+  const playingId = S.idx >= 0 && S.album.tracks[S.idx] ? S.album.tracks[S.idx].id : null;
+  const ids = S.album.tracks.map((x) => x.id);
+  ids.splice(toI, 0, ids.splice(fromI, 1)[0]);
+  S.album.tracks.splice(toI, 0, S.album.tracks.splice(fromI, 1)[0]);
+  if (playingId) S.idx = S.album.tracks.findIndex((x) => x.id === playingId);
+  renderTracks();
+  try {
+    const r = await fetch(`/api/p/${token}/order`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ order: ids }) });
+    if (r.ok) {
+      const playingId2 = S.idx >= 0 && S.album.tracks[S.idx] ? S.album.tracks[S.idx].id : null;
+      S.album = await r.json();
+      if (playingId2) S.idx = S.album.tracks.findIndex((x) => x.id === playingId2);
+      renderTracks();
+    }
+  } catch (_) {}
+});
+
 $('#lockOk').addEventListener('click', () => $('#lockModal').classList.add('hidden'));
 $('#lockBack')?.addEventListener('click', () => $('#lockModal').classList.add('hidden'));
 $('#lockModal').addEventListener('click', (e) => { if (e.target.id === 'lockModal') $('#lockModal').classList.add('hidden'); });
@@ -450,14 +505,18 @@ $('#cmtForm').addEventListener('submit', async (e) => {
 // que el cliente esté escribiendo en el formulario de comentarios.
 setInterval(async () => {
   try {
-    if (!token || !S.album) return;
+    if (!token || !S.album || rDrag) return;
     const active = document.activeElement;
     const editing = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
     if (editing) return;
     const r = await fetch(`/api/p/${token}`);
     if (!r.ok) return;
     const fresh = await r.json();
+    // si cambió el orden de las canciones (acá o desde el estudio), seguimos
+    // apuntando a la misma canción que estaba sonando, no a su índice viejo
+    const playingId = S.idx >= 0 && S.album.tracks[S.idx] ? S.album.tracks[S.idx].id : null;
     S.album = fresh;
+    if (playingId) { const ni = S.album.tracks.findIndex((x) => x.id === playingId); if (ni >= 0) S.idx = ni; }
     $('#title').textContent = fresh.title;
     $('#artist').textContent = fresh.artist || '';
     $('#cover').innerHTML = fresh.cover ? `<img class="cover" alt="" src="/media/p/${token}/cover?v=${fresh.coverV}">` : ICON.disc;

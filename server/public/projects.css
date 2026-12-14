@@ -31,6 +31,9 @@ main.wide { max-width: 1080px; }
 .cmtBtn svg { width: 14px; height: 14px; flex: none; }
 .cmtBtn:hover { border-color: rgba(46,242,201,.6); color: var(--text); }
 .cmtBtn.on { background: rgba(46,242,201,.14); border-color: rgba(46,242,201,.5); color: var(--mint); }
+/* Reordenar canciones manteniendo el clic derecho apretado y arrastrando. */
+.trk.dragging { opacity: .4; }
+.trk.dragOver { background: rgba(46,242,201,.08); outline: 1.5px dashed rgba(46,242,201,.6); outline-offset: -1px; }
 /* Conteo de comentarios "pegado" al botón de comentario (no al borde de la
    tarjeta), para que nunca tape el candadito ni otros íconos del lado. */
 .cmtWrap { position: relative; display: inline-flex; flex: none; }
