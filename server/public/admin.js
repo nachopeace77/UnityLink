@@ -527,11 +527,17 @@ async function loadComments(trackId) {
   if (trackId === S.playing) renderPins();
   const box = document.querySelector(`[data-com="${trackId}"] .cmtList`);
   if (!box) return;
+  // Si estabas viendo el final de la conversación (lo normal al leer), nos
+  // quedamos pegados abajo con el mensaje nuevo. Si habías subido a leer
+  // mensajes viejos, no te movemos de ahí.
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+  const prevScroll = box.scrollTop;
   box.innerHTML = list.map((c) => `
     <div class="cm${c.role === 'studio' ? ' studio' : ''}">
       <button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>
       <div><div class="who">${esc(c.from)}</div><div class="txt">${esc(c.text)}</div></div>
       <button class="x" type="button" data-cdel="${c.id}" aria-label="${t('del')}">×</button></div>`).join('');
+  box.scrollTop = atBottom ? box.scrollHeight : prevScroll;
 }
 $('#tList').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -768,8 +774,22 @@ setInterval(async () => {
       renderList();
     } else if (S.p && !$('#project').classList.contains('hidden') && S.uploading === 0) {
       const fresh = await api(`/api/admin/projects/${S.p.id}`);
+      // Si no cambió nada, no volvemos a dibujar: evita el "parpadeo" de
+      // reconstruir la lista entera cada 8s sin necesidad.
+      if (JSON.stringify(fresh) === JSON.stringify(S.p)) return;
+      // Si hay una respuesta a medio escribir en algún panel abierto, la
+      // guardamos antes de redibujar (el redibujo arma el formulario de nuevo).
+      const drafts = {};
+      for (const id of Object.keys(S.open)) {
+        const input = document.querySelector(`[data-com="${id}"] .cmtForm input[name="text"]`);
+        if (input && input.value) drafts[id] = input.value;
+      }
       S.p = fresh;
       renderProject();
+      for (const [id, val] of Object.entries(drafts)) {
+        const input = document.querySelector(`[data-com="${id}"] .cmtForm input[name="text"]`);
+        if (input) input.value = val;
+      }
     }
   } catch (_) {}
 }, 8000);
