@@ -69,7 +69,7 @@
 
     <div class="card"><ol class="tracks" id="tracks"></ol></div>
 
-    <div class="cmts card">
+    <div class="cmts card hidden" id="cmts">
       <div class="eyebrow" data-i18n="notes_title">COMENTARIOS PARA EL ESTUDIO</div>
       <div class="sub"><span data-i18n="notes_on">Sobre</span> <b id="cmtTrack" style="color:var(--text)"></b> · <span data-i18n="notes_sub">cada comentario queda marcado en el minuto exacto.</span></div>
       <div id="cmtList" class="cmtList"></div>
@@ -87,9 +87,9 @@
         <span class="now ell" id="nowTitle">—</span>
       </div>
       <div class="ctl">
-        <button class="iconBtn plain" id="prev" type="button" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+        <button class="iconBtn plain" id="prev" type="button" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 18V6l-8.5 6zM21 18V6l-8.5 6z"/></svg></button>
         <button class="play" id="playBtn" type="button" aria-label="Play"><svg id="playIco" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>
-        <button class="iconBtn plain" id="next" type="button" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+        <button class="iconBtn plain" id="next" type="button" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 6v12l8.5-6zM3 6v12l8.5-6z"/></svg></button>
       </div>
       <span class="time" id="cur">00:00</span>
       <div class="seek" id="seek"><canvas id="wave"></canvas><div id="pins"></div></div>

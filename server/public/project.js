@@ -13,7 +13,8 @@ const I18N = {
     chat_ph: 'Ej. sube un poco la voz en el coro', name_ph: 'Tu nombre', send: 'Enviar', studio: 'Estudio',
     empty: 'Aún no hay comentarios en esta canción. Escribe lo que quieras cambiar: queda marcado en el minuto exacto.',
     lock_title: 'Descarga deshabilitada', lock_text: 'La descarga se activará de forma automática al completarse el pago correspondiente.',
-    ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
+    ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', unlocked: 'Descarga disponible', comment_btn: 'Comentario',
+    need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
     err: 'No se pudo enviar. Revisa tu conexión.', play_err: 'Este navegador no puede reproducir este formato.',
     versions: 'versiones', approve: 'APROBAR', approved: '✓ APROBADA', approve_sent: 'Preferencia guardada', single_version: 'MASTER',
     install_title: 'Instala UnityLink', install_body_android: 'Añádela a tu pantalla de inicio para abrir tus proyectos como una app, sin buscar el link.',
@@ -28,7 +29,8 @@ const I18N = {
     chat_ph: 'e.g. bring the vocal up a little in the chorus', name_ph: 'Your name', send: 'Send', studio: 'Studio',
     empty: 'No comments on this song yet. Write what you would like changed: it is stamped with the exact time.',
     lock_title: 'Download disabled', lock_text: 'The download will activate automatically once payment is completed.',
-    ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
+    ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', unlocked: 'Download available', comment_btn: 'Comment',
+    need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
     err: 'Could not send. Check your connection.', play_err: 'This browser cannot play this format.',
     versions: 'versions', approve: 'APPROVE', approved: '✓ APPROVED', approve_sent: 'Preference saved', single_version: 'MASTER',
     install_title: 'Install UnityLink', install_body_android: 'Add it to your home screen to open your projects like an app, without searching for the link.',
@@ -42,13 +44,15 @@ const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
 const token = (location.pathname.match(/\/p\/([A-Za-z0-9]{16,40})/) || [])[1];
 const audio = $('#audio');
-const S = { album: null, idx: -1, comments: [], durations: {}, infoOpen: null };
+const S = { album: null, idx: -1, comments: [], durations: {}, infoOpen: null, cmtOpen: false };
 
 const ICON = {
   play: '<path d="M8 5v14l11-7z" fill="currentColor"/>',
   pause: '<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>',
   dl: '<path fill="currentColor" d="M11 4h2v9.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17zM5 18h14v2H5z"/>',
   lock: '<path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z"/>',
+  unlock: '<path fill="currentColor" d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2zm6-9h-1V6a5 5 0 0 0-9.95-.75l1.97.37A3 3 0 0 1 15 6v2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2z"/>',
+  comment: '<path fill="currentColor" d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-4 4V5a1 1 0 0 1 1-1z"/>',
   disc: '<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="#2ef2c9" stroke-width="8" stroke-linecap="round"/></svg>',
 };
 
@@ -88,8 +92,6 @@ function peaksFor(tr) {
   }
   return wavePseudo.get(tr.id);
 }
-function waveBars(id, n) { return peaksFor({ id, peaks: null }).slice(0, n).map((v) => `<span style="height:${Math.max(3, Math.round(v * 20))}px"></span>`).join(''); }
-
 // Remuestrea los picos a más puntos por interpolación lineal, para que la
 // onda se vea densa y continua (como Samply) sin importar cuántos picos
 // haya calculado el estudio al subir el archivo.
@@ -161,9 +163,11 @@ function renderTracks() {
   ol.innerHTML = S.album.tracks.map((tr, i) => `
     <li class="trk${i === S.idx ? ' on' : ''}" data-i="${i}">
       <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
-      <span class="trkWave" aria-hidden="true">${waveBars(tr.id, 9)}</span>
       <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
         <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)].filter(Boolean).map((x) => `<span class="pill">${x}</span>`).join('')}</div></div>
+      <button class="cmtBtn${S.cmtOpen && i === S.idx ? ' on' : ''}" type="button" data-cmt="${i}" aria-label="${t('comment_btn')}">
+        <svg viewBox="0 0 24 24">${ICON.comment}</svg><span class="lbl">${t('comment_btn')}</span>
+      </button>
       <button class="approveBtn${tr.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${tr.id}">${tr.approved ? t('approved') : t('approve')}</button>
       <span class="dur">${dur(tr) ? fmt(dur(tr)) : ''}</span>
       <span class="infoWrap">
@@ -173,9 +177,29 @@ function renderTracks() {
             <div class="infoRow"><span>RMS</span><b>${typeof tr.rms === 'number' ? tr.rms.toFixed(1) + ' dB' : '—'}</b></div>
           </div>` : ''}
       </span>
-      <button class="iconBtn${tr.locked ? ' locked' : ''}" data-dl="${i}" type="button" title="${tr.locked ? t('locked') : t('download')}" aria-label="${tr.locked ? t('locked') : t('download')}">
-        <svg viewBox="0 0 24 24">${tr.locked ? ICON.lock : ICON.dl}</svg></button>
+      <button class="iconBtn" data-dl="${i}" type="button" title="${t('download')}" aria-label="${t('download')}">
+        <svg viewBox="0 0 24 24">${ICON.dl}</svg></button>
+      <span class="lockBadge ${tr.locked ? 'locked' : 'unlocked'}" title="${tr.locked ? t('locked') : t('unlocked')}" aria-hidden="true">
+        <svg viewBox="0 0 24 24">${tr.locked ? ICON.lock : ICON.unlock}</svg>
+      </span>
     </li>`).join('');
+  placeCommentsPanel();
+}
+
+// El panel de notas no vive fijo en la página: se ancla justo debajo de la
+// canción que se está escuchando, y solo cuando el cliente lo abrió con el
+// botón "Comentario" de esa fila.
+function placeCommentsPanel() {
+  const cmts = $('#cmts');
+  if (!S.cmtOpen || S.idx < 0) { cmts.classList.add('hidden'); return; }
+  const li = document.querySelector(`.trk[data-i="${S.idx}"]`);
+  if (li) li.insertAdjacentElement('afterend', cmts);
+  cmts.classList.remove('hidden');
+}
+
+function toggleComments(i) {
+  if (i === S.idx) { S.cmtOpen = !S.cmtOpen; renderTracks(); }
+  else { S.cmtOpen = true; select(i, false); }
 }
 
 function setPlayIcon() { $('#playIco').innerHTML = audio.paused ? ICON.play : ICON.pause; renderTracks(); }
@@ -204,6 +228,8 @@ function select(i, autoplay) {
 $('#tracks').addEventListener('click', async (e) => {
   const info = e.target.closest('[data-info]');
   if (info) { e.stopPropagation(); const i = Number(info.dataset.info); S.infoOpen = S.infoOpen === i ? null : i; renderTracks(); return; }
+  const cmtBtn = e.target.closest('[data-cmt]');
+  if (cmtBtn) { e.stopPropagation(); toggleComments(Number(cmtBtn.dataset.cmt)); return; }
   const dl = e.target.closest('[data-dl]');
   if (dl) {
     const tr = S.album.tracks[Number(dl.dataset.dl)];
