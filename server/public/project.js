@@ -169,11 +169,11 @@ function renderTracks() {
           typeof tr.rms === 'number' ? `RMS ${tr.rms.toFixed(1)} dB` : '']
           .filter(Boolean).map((x) => `<span class="pill">${x}</span>`).join('')}</div></div>
       <div class="trkActions">
+        <span class="dur">${dur(tr) ? fmt(dur(tr)) : '--:--'}</span>
         <button class="cmtBtn${S.cmtOpen && i === S.idx ? ' on' : ''}" type="button" data-cmt="${i}" aria-label="${t('comment_btn')}">
           <svg viewBox="0 0 24 24">${ICON.comment}</svg><span class="lbl">${t('comment_btn')}</span>
         </button>
         <button class="approveBtn${tr.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${tr.id}">${tr.approved ? t('approved') : t('approve')}</button>
-        <span class="dur">${dur(tr) ? fmt(dur(tr)) : ''}</span>
         <button class="iconBtn" data-dl="${i}" type="button" title="${t('download')}" aria-label="${t('download')}">
           <svg viewBox="0 0 24 24">${ICON.dl}</svg></button>
         <span class="lockBadge ${tr.locked ? 'locked' : 'unlocked'}" title="${tr.locked ? t('locked') : t('unlocked')}" aria-hidden="true">
