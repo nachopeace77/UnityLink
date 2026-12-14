@@ -182,7 +182,7 @@ function renderTracks() {
           <button class="cmtBtn${S.cmtOpen && i === S.idx ? ' on' : ''}" type="button" data-cmt="${i}" aria-label="${t('comment_btn')}">
             <svg viewBox="0 0 24 24">${ICON.comment}</svg><span class="lbl">${t('comment_btn')}</span>
           </button>
-          ${tr.comments && !tr.approved && !(S.cmtOpen && i === S.idx) ? `<span class="cmtNum" title="${t('comments')}">${tr.comments}</span>` : ''}
+          ${tr.comments && !(S.cmtOpen && i === S.idx) ? `<span class="cmtNum" title="${t('comments')}">${tr.comments}</span>` : ''}
         </span>
         <button class="approveBtn${tr.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${tr.id}">${tr.approved ? t('approved') : t('approve')}</button>
         <button class="iconBtn" data-dl="${i}" type="button" title="${t('download')}" aria-label="${t('download')}">
