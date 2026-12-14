@@ -42,14 +42,22 @@ export class Studio extends DurableObject {
   // ------------------------------------------------------------ proyectos
   async listProjects() {
     const map = await this.s.list({ prefix: 'proj:' });
-    return [...map.values()].sort((a, b) => b.createdAt - a.createdAt).map((p) => this.summary(p));
+    // un solo listado de todos los comentarios (de todos los proyectos) para no
+    // hacer una consulta aparte por cada proyecto de la grilla
+    const cmtMap = await this.s.list({ prefix: 'cmt:' });
+    const commentTotals = {};
+    for (const [k, v] of cmtMap) {
+      const pid = k.split(':')[1];
+      commentTotals[pid] = (commentTotals[pid] || 0) + (Array.isArray(v) ? v.length : 0);
+    }
+    return [...map.values()].sort((a, b) => b.createdAt - a.createdAt).map((p) => this.summary(p, commentTotals[p.id] || 0));
   }
 
-  summary(p) {
+  summary(p, comments = 0) {
     return {
       id: p.id, token: p.token, title: p.title, artist: p.artist, locked: p.locked, cover: !!p.cover, coverV: p.coverV || 0,
       tracks: p.tracks.length, lockedTracks: p.tracks.filter((t) => t.locked).length,
-      size: p.tracks.reduce((s, t) => s + (t.size || 0), 0), createdAt: p.createdAt, updatedAt: p.updatedAt,
+      size: p.tracks.reduce((s, t) => s + (t.size || 0), 0), createdAt: p.createdAt, updatedAt: p.updatedAt, comments,
     };
   }
 

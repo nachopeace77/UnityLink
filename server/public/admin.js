@@ -29,7 +29,6 @@ const I18N = {
     retry: 'reintentando', bad_type: 'Formato no admitido', mismatch: 'Un bloque llegó dañado y se reenvió', usage: 'de 10 GB gratis usados',
     up: 'Subir', down: 'Bajar', del: 'Borrar', dl: 'Descargar', listen: 'Escuchar', leave: 'Hay subidas en curso. ¿Salir igual?',
     reorder: 'Arrastra para reordenar',
-    recalc: 'Calcular LUFS/RMS', recalc_doing: 'Calculando…', recalc_done: 'LUFS/RMS calculado', recalc_err: 'No se pudo calcular',
     cover_err: 'La portada debe ser JPG, PNG o WEBP de menos de 8 MB.', approved_by_client: 'Aprobada por el cliente',
     dl_nav: 'Descargas', dl_eyebrow: 'SOLO PARA TI', dl_title: 'Descargas',
     dl_lead: 'Estos links son permanentes: siempre apuntan a la última versión compilada, aunque la actualices más adelante.',
@@ -56,7 +55,6 @@ const I18N = {
     retry: 'retrying', bad_type: 'Unsupported format', mismatch: 'A block arrived damaged and was re-sent', usage: 'of 10 GB free used',
     up: 'Move up', down: 'Move down', del: 'Delete', dl: 'Download', listen: 'Listen', leave: 'Uploads are in progress. Leave anyway?',
     reorder: 'Drag to reorder',
-    recalc: 'Calculate LUFS/RMS', recalc_doing: 'Calculating…', recalc_done: 'LUFS/RMS calculated', recalc_err: 'Could not calculate',
     cover_err: 'The cover must be a JPG, PNG or WEBP under 8 MB.', approved_by_client: 'Approved by client',
     dl_nav: 'Downloads', dl_eyebrow: 'JUST FOR YOU', dl_title: 'Downloads',
     dl_lead: 'These links are permanent: they always point to the latest build, even after you update it later on.',
@@ -161,6 +159,7 @@ function renderList() {
   $('#grid').innerHTML = `<button class="newCard" id="newBtn" type="button">${ICON.plus}<span>${t('new_project')}</span></button>` +
     S.projects.map((p) => `
       <div class="pcard card" data-id="${p.id}">
+        ${p.comments ? `<span class="cmtBadge" title="${t('comments')}">${ICON.chat}${p.comments}</span>` : ''}
         ${coverHtml(p)}
         <div class="tt ell">${esc(p.title)}</div>
         <div class="sub ell">${esc(p.artist || '—')} · ${p.tracks} ${p.tracks === 1 ? t('song') : t('songs')}</div>
@@ -231,7 +230,6 @@ function renderTracks() {
       <div class="tools">
         <button class="lockBadge ${eff ? 'locked' : 'unlocked'}" data-act="lock" type="button" ${p.locked ? 'disabled' : ''}
           title="${p.locked ? t('by_project').replace(/<[^>]+>/g, '') : tr.locked ? t('lockd') : t('free')}">${eff ? ICON.lock : ICON.unlock}</button>
-        <button class="iconBtn" data-act="analyze" type="button" title="${t('recalc')}">${ICON.gauge}</button>
         <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>${counts[tr.id] ? `<span class="chip" style="margin:0">${counts[tr.id]}</span>` : ''}
         <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
         <button class="iconBtn danger" data-act="del" type="button" title="${t('del')}">${ICON.trash}</button>
@@ -437,27 +435,6 @@ $('#tList').addEventListener('click', async (e) => {
   const act = b.dataset.act;
   if (act === 'play') return playTrack(id);
   if (act === 'lock') return patch({ tracks: { [id]: { locked: !S.p.tracks[i].locked } } });
-  if (act === 'analyze') {
-    b.disabled = true;
-    b.innerHTML = '<span class="spinner" style="width:14px;height:14px;border-width:2px"></span>';
-    try {
-      const r = await fetch(`/media/admin/${S.p.id}/${id}`);
-      if (!r.ok) throw new Error('fetch_failed');
-      const blob = await r.blob();
-      const a = await analyzeAudio(blob);
-      if (a.lufs == null || a.rms == null) throw new Error('analyze_failed');
-      const patchBody = { sampleRate: a.sampleRate, lufs: a.lufs, rms: a.rms, peaks: a.peaks };
-      // si a la canción le faltaba la duración (p. ej. falló al subirla hace tiempo), la completamos acá también
-      if (!S.p.tracks[i].duration && a.duration) patchBody.duration = a.duration;
-      await patch({ tracks: { [id]: patchBody } }, true);
-      toast(t('recalc_done'));
-    } catch (_) {
-      toast(t('recalc_err'));
-      b.disabled = false;
-      b.innerHTML = ICON.gauge;
-    }
-    return;
-  }
   if (act === 'chat') {
     const opening = !S.open[id];
     if (S.open[id]) delete S.open[id]; else S.open[id] = true;
@@ -758,6 +735,27 @@ async function upload(file, projectId) {
     S.uploading--;
   }
 }
+
+// ------------------------------------------------------------ auto-refresh
+// Refresca en segundo plano para que una aprobación del cliente (u otro
+// cambio) aparezca sola en el panel, sin tener que apretar ningún botón.
+// Nunca pisa lo que estés escribiendo: si hay un input/textarea enfocado
+// adentro de la pantalla, esa pasada se salta y lo intenta de nuevo luego.
+setInterval(async () => {
+  try {
+    const active = document.activeElement;
+    const editing = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+    if (editing) return;
+    if (!$('#list').classList.contains('hidden')) {
+      S.projects = await api('/api/admin/projects');
+      renderList();
+    } else if (S.p && !$('#project').classList.contains('hidden') && S.uploading === 0) {
+      const fresh = await api(`/api/admin/projects/${S.p.id}`);
+      S.p = fresh;
+      renderProject();
+    }
+  } catch (_) {}
+}, 8000);
 
 (async function boot() {
   applyLanguage();
