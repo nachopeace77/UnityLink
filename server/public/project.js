@@ -46,6 +46,14 @@ const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.es[k] || k;
 
 const token = (location.pathname.match(/\/p\/([A-Za-z0-9]{16,40})/) || [])[1];
 const audio = $('#audio');
+// Guardamos la referencia real al panel de comentarios UNA sola vez al
+// cargar la página. Si en cambio lo buscáramos con $('#cmts') cada vez,
+// dejaría de encontrarlo después de la primera vez que se reconstruye la
+// lista de canciones con el panel movido adentro (renderTracks() reemplaza
+// el innerHTML del <ol>, y eso destruye cualquier nodo que haya quedado
+// anidado ahí) — por eso el cuadro para escribir desaparecía al cerrar y
+// volver a abrir "Comentario" la segunda vez.
+const cmtsEl = $('#cmts');
 const S = { album: null, idx: -1, comments: [], durations: {}, cmtOpen: false };
 
 const ICON = {
@@ -174,7 +182,7 @@ function renderTracks() {
           <button class="cmtBtn${S.cmtOpen && i === S.idx ? ' on' : ''}" type="button" data-cmt="${i}" aria-label="${t('comment_btn')}">
             <svg viewBox="0 0 24 24">${ICON.comment}</svg><span class="lbl">${t('comment_btn')}</span>
           </button>
-          ${tr.comments && !(S.cmtOpen && i === S.idx) ? `<span class="cmtNum" title="${t('comments')}">${tr.comments}</span>` : ''}
+          ${tr.comments && !tr.approved && !(S.cmtOpen && i === S.idx) ? `<span class="cmtNum" title="${t('comments')}">${tr.comments}</span>` : ''}
         </span>
         <button class="approveBtn${tr.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${tr.id}">${tr.approved ? t('approved') : t('approve')}</button>
         <button class="iconBtn" data-dl="${i}" type="button" title="${t('download')}" aria-label="${t('download')}">
@@ -191,11 +199,10 @@ function renderTracks() {
 // canción que se está escuchando, y solo cuando el cliente lo abrió con el
 // botón "Comentario" de esa fila.
 function placeCommentsPanel() {
-  const cmts = $('#cmts');
-  if (!S.cmtOpen || S.idx < 0) { cmts.classList.add('hidden'); return; }
+  if (!S.cmtOpen || S.idx < 0) { cmtsEl.classList.add('hidden'); return; }
   const li = document.querySelector(`.trk[data-i="${S.idx}"]`);
-  if (li) li.insertAdjacentElement('afterend', cmts);
-  cmts.classList.remove('hidden');
+  if (li) li.insertAdjacentElement('afterend', cmtsEl);
+  cmtsEl.classList.remove('hidden');
 }
 
 function toggleComments(i) {
@@ -435,6 +442,31 @@ $('#cmtForm').addEventListener('submit', async (e) => {
     }, 1200);
   }, { once: true });
 })();
+
+// ------------------------------------------------------------ auto-refresh
+// Igual que en el panel de administrador: el proyecto se refresca solo cada
+// 8s, para que una respuesta del estudio o un cambio del proyecto aparezcan
+// sin recargar la página. Nunca corta la reproducción en curso ni pisa lo
+// que el cliente esté escribiendo en el formulario de comentarios.
+setInterval(async () => {
+  try {
+    if (!token || !S.album) return;
+    const active = document.activeElement;
+    const editing = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+    if (editing) return;
+    const r = await fetch(`/api/p/${token}`);
+    if (!r.ok) return;
+    const fresh = await r.json();
+    S.album = fresh;
+    $('#title').textContent = fresh.title;
+    $('#artist').textContent = fresh.artist || '';
+    $('#cover').innerHTML = fresh.cover ? `<img class="cover" alt="" src="/media/p/${token}/cover?v=${fresh.coverV}">` : ICON.disc;
+    $('#barCover').style.backgroundImage = fresh.cover ? `url(/media/p/${token}/cover?v=${fresh.coverV})` : '';
+    renderMeta();
+    renderTracks();
+    if (S.cmtOpen && S.idx >= 0) loadComments();
+  } catch (_) {}
+}, 8000);
 
 async function boot() {
   applyLanguage();

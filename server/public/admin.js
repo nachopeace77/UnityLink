@@ -232,7 +232,7 @@ function renderTracks() {
           title="${p.locked ? t('by_project').replace(/<[^>]+>/g, '') : tr.locked ? t('lockd') : t('free')}">${eff ? ICON.lock : ICON.unlock}</button>
         <span class="cmtWrap">
           <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>
-          ${counts[tr.id] && !S.open[tr.id] ? `<span class="cmtNum" title="${t('comments')}">${counts[tr.id]}</span>` : ''}
+          ${counts[tr.id] && !S.open[tr.id] && !tr.approved ? `<span class="cmtNum" title="${t('comments')}">${counts[tr.id]}</span>` : ''}
         </span>
         <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
         <button class="iconBtn danger" data-act="del" type="button" title="${t('del')}">${ICON.trash}</button>
