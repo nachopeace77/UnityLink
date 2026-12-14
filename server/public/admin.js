@@ -219,7 +219,6 @@ function renderTracks() {
     const playingHere = S.playing === tr.id && !audio.paused;
     return `
     <div class="atrk${dragId === tr.id ? ' dragging' : ''}" data-id="${tr.id}">
-      ${counts[tr.id] && !S.open[tr.id] ? `<span class="cmtBadge" title="${t('comments')}">${ICON.chat}${counts[tr.id]}</span>` : ''}
       <div class="numWrap">
         <span class="dragHandle" draggable="true" data-drag="${tr.id}" title="${t('reorder')}" aria-label="${t('reorder')}">${ICON.grip}</span>
         <button class="n playNum" data-act="play" type="button" title="${t('listen')}">${playingHere ? ICON.pause.replace('<svg', '<svg width="15" height="15"') : i + 1}</button>
@@ -231,7 +230,10 @@ function renderTracks() {
       <div class="tools">
         <button class="lockBadge ${eff ? 'locked' : 'unlocked'}" data-act="lock" type="button" ${p.locked ? 'disabled' : ''}
           title="${p.locked ? t('by_project').replace(/<[^>]+>/g, '') : tr.locked ? t('lockd') : t('free')}">${eff ? ICON.lock : ICON.unlock}</button>
-        <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>
+        <span class="cmtWrap">
+          <button class="iconBtn" data-act="chat" type="button" title="${t('comments')}">${ICON.chat}</button>
+          ${counts[tr.id] && !S.open[tr.id] ? `<span class="cmtNum" title="${t('comments')}">${counts[tr.id]}</span>` : ''}
+        </span>
         <a class="iconBtn" href="/media/admin/${p.id}/${tr.id}?download=1" title="${t('dl')}">${ICON.dl}</a>
         <button class="iconBtn danger" data-act="del" type="button" title="${t('del')}">${ICON.trash}</button>
       </div>

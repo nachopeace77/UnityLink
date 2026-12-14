@@ -23,8 +23,7 @@ main.wide { max-width: 1080px; }
 
 /* Lista de canciones */
 .tracks { list-style: none; margin: 0; padding: 8px; }
-.trk { display: flex; align-items: center; gap: 10px; padding: 13px 14px; border-radius: 12px; cursor: pointer; transition: background .15s ease; position: relative; }
-.trk .cmtBadge { top: 2px; right: 10px; }
+.trk { display: flex; align-items: center; gap: 10px; padding: 13px 14px; border-radius: 12px; cursor: pointer; transition: background .15s ease; }
 .trkActions { display: flex; align-items: center; gap: 10px; flex: none; }
 .trk .approveBtn { padding: 7px 13px; font-size: 11px; }
 .cmtBtn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; font-size: 11px; letter-spacing: .03em;
@@ -32,6 +31,12 @@ main.wide { max-width: 1080px; }
 .cmtBtn svg { width: 14px; height: 14px; flex: none; }
 .cmtBtn:hover { border-color: rgba(46,242,201,.6); color: var(--text); }
 .cmtBtn.on { background: rgba(46,242,201,.14); border-color: rgba(46,242,201,.5); color: var(--mint); }
+/* Conteo de comentarios "pegado" al botón de comentario (no al borde de la
+   tarjeta), para que nunca tape el candadito ni otros íconos del lado. */
+.cmtWrap { position: relative; display: inline-flex; flex: none; }
+.cmtNum { position: absolute; top: -7px; right: -6px; z-index: 2; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px;
+  background: var(--mint); color: #06241c; font-size: 10.5px; font-weight: 800; line-height: 17px; text-align: center;
+  font-variant-numeric: tabular-nums; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
 .lockBadge { width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex: none; background: transparent; }
 .lockBadge svg { width: 15px; height: 15px; }
 .lockBadge.locked { color: var(--dim); }
@@ -170,8 +175,7 @@ main.wide { max-width: 1080px; }
 .switch input:checked + .tr { background: rgba(255,200,87,.25); border-color: var(--amber); }
 .switch input:checked + .tr::after { left: 23px; background: var(--amber); }
 .switch .lbl b { color: var(--amber); font-weight: 600; }
-.atrk { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; padding: 13px 14px; border-radius: 12px; transition: background .15s ease, opacity .15s ease; position: relative; }
-.atrk .cmtBadge { top: 2px; right: 10px; }
+.atrk { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; padding: 13px 14px; border-radius: 12px; transition: background .15s ease, opacity .15s ease; }
 .atrk:hover { background: rgba(255,255,255,.03); }
 .atrk + .atrk { border-top: 1px solid var(--edge); border-radius: 0; }
 .atrk.dragging { opacity: .4; }

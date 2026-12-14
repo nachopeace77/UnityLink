@@ -164,16 +164,18 @@ function renderTracks() {
   const ol = $('#tracks');
   ol.innerHTML = S.album.tracks.map((tr, i) => `
     <li class="trk${i === S.idx ? ' on' : ''}${S.cmtOpen && i !== S.idx ? ' hiddenRow' : ''}" data-i="${i}">
-      ${tr.comments && !(S.cmtOpen && i === S.idx) ? `<span class="cmtBadge" title="${t('comments')}"><svg viewBox="0 0 24 24">${ICON.comment}</svg>${tr.comments}</span>` : ''}
       <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
       <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
         <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)]
           .filter(Boolean).map((x) => `<span class="pill">${x}</span>`).join('')}</div></div>
       <div class="trkActions">
         <span class="dur">${dur(tr) ? fmt(dur(tr)) : '--:--'}</span>
-        <button class="cmtBtn${S.cmtOpen && i === S.idx ? ' on' : ''}" type="button" data-cmt="${i}" aria-label="${t('comment_btn')}">
-          <svg viewBox="0 0 24 24">${ICON.comment}</svg><span class="lbl">${t('comment_btn')}</span>
-        </button>
+        <span class="cmtWrap">
+          <button class="cmtBtn${S.cmtOpen && i === S.idx ? ' on' : ''}" type="button" data-cmt="${i}" aria-label="${t('comment_btn')}">
+            <svg viewBox="0 0 24 24">${ICON.comment}</svg><span class="lbl">${t('comment_btn')}</span>
+          </button>
+          ${tr.comments && !(S.cmtOpen && i === S.idx) ? `<span class="cmtNum" title="${t('comments')}">${tr.comments}</span>` : ''}
+        </span>
         <button class="approveBtn${tr.approved ? ' approved' : ' primaryApprove'}" type="button" data-approve="${tr.id}">${tr.approved ? t('approved') : t('approve')}</button>
         <button class="iconBtn" data-dl="${i}" type="button" title="${t('download')}" aria-label="${t('download')}">
           <svg viewBox="0 0 24 24">${ICON.dl}</svg></button>
