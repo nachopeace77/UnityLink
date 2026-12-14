@@ -541,6 +541,11 @@ setInterval(async () => {
     const r = await fetch(`/api/p/${token}`);
     if (!r.ok) return;
     const fresh = await r.json();
+    // Puede que justo te hayas puesto a escribir un comentario mientras
+    // esperábamos la respuesta del servidor: lo chequeamos de nuevo antes de
+    // redibujar, para no sacarte el cursor del cuadro de texto.
+    const active2 = document.activeElement;
+    if (active2 && (active2.tagName === 'INPUT' || active2.tagName === 'TEXTAREA')) return;
     // Si no cambió nada, no volvemos a dibujar: evita el parpadeo de
     // reconstruir la lista de canciones cada 8s sin necesidad.
     if (JSON.stringify(fresh) === JSON.stringify(S.album)) return;

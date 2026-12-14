@@ -774,6 +774,11 @@ setInterval(async () => {
       renderList();
     } else if (S.p && !$('#project').classList.contains('hidden') && S.uploading === 0) {
       const fresh = await api(`/api/admin/projects/${S.p.id}`);
+      // Puede que justo te hayas puesto a escribir mientras esperábamos la
+      // respuesta del servidor: volvemos a chequear antes de redibujar, para
+      // no sacarte el cursor del cuadro de texto a mitad de un clic.
+      const stillNotEditing = !(document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA'));
+      if (!stillNotEditing) return;
       // Si no cambió nada, no volvemos a dibujar: evita el "parpadeo" de
       // reconstruir la lista entera cada 8s sin necesidad.
       if (JSON.stringify(fresh) === JSON.stringify(S.p)) return;
