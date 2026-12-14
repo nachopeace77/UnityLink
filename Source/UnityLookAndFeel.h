@@ -25,22 +25,28 @@ namespace Palette
 }
 
 #if UNITYLINK_HAS_FONTS
-/** Las 4 tipografías embebidas, cargadas una sola vez y compartidas entre
-    todas las instancias del plugin (en vez de "static" dentro de una
-    función): así evitamos el riesgo de crash al cerrar el DAW por el orden
-    de destrucción de los "static" de una librería dinámica. JUCE resuelve
-    esto justamente con SharedResourcePointer: crea el recurso la primera
-    vez que hace falta y lo destruye cuando la última instancia lo suelta. */
+/** Las 3 tipografias Barlow embebidas, compartidas entre todas las
+    instancias del plugin con SharedResourcePointer (crea el recurso la
+    primera vez y lo destruye cuando la ultima instancia lo suelta; evita
+    los "static" de una libreria dinamica, que pueden crashear al cerrar el
+    DAW).
+
+    IMPORTANTE (causa del congelamiento en Studio Pro): SharedResourcePointer
+    solo mantiene el recurso vivo mientras exista AL MENOS UNA instancia. Si
+    nadie la conserva, cada llamada a Fonts::get() volvia a crear las
+    tipografias desde cero (decenas de veces por redibujado, 30 veces por
+    segundo con los medidores) y trababa el hilo de la interfaz del DAW. Por
+    eso UnityLookAndFeel guarda una instancia (fontHolder) durante toda la
+    vida del editor: asi las tipografias se cargan UNA sola vez. */
 struct UnityLinkFontData
 {
     UnityLinkFontData()
         : light    (juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowLight_ttf,    (size_t) BinaryData::BarlowLight_ttfSize)),
           medium   (juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowMedium_ttf,   (size_t) BinaryData::BarlowMedium_ttfSize)),
-          semiBold (juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowSemiBold_ttf, (size_t) BinaryData::BarlowSemiBold_ttfSize)),
-          script   (juce::Typeface::createSystemTypefaceFor (BinaryData::AlluraRegular_ttf,  (size_t) BinaryData::AlluraRegular_ttfSize))
+          semiBold (juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowSemiBold_ttf, (size_t) BinaryData::BarlowSemiBold_ttfSize))
     {}
 
-    juce::Typeface::Ptr light, medium, semiBold, script;
+    juce::Typeface::Ptr light, medium, semiBold;
 };
 #endif
 
@@ -72,26 +78,6 @@ struct Fonts
         else if (w == SemiBold)     o = o.withStyle ("Bold");
         return juce::Font (o.withHeight (height).withKerningFactor (tracking));
     }
-
-    /** Allura: la cursiva de la firma "Nacho Peace" (la misma fuente que usan
-        los demás plugins de Peace Audio Labs). */
-    static juce::Typeface::Ptr scriptTypeface()
-    {
-       #if UNITYLINK_HAS_FONTS
-        juce::SharedResourcePointer<UnityLinkFontData> fd;
-        return fd->script;
-       #else
-        return nullptr;
-       #endif
-    }
-
-    static juce::Font script (float height)
-    {
-        juce::FontOptions o;
-        if (auto tf = scriptTypeface()) o = o.withTypeface (tf);
-        else                            o = o.withStyle ("Italic"); // respaldo si no hay binario embebido
-        return juce::Font (o.withHeight (height));
-    }
 };
 
 /** Onda del logo Unity (trazo con degradado azul → menta). */
@@ -119,6 +105,12 @@ inline void drawWave (juce::Graphics& g, juce::Rectangle<float> r, float thickne
 
 class UnityLookAndFeel final : public juce::LookAndFeel_V4
 {
+   #if UNITYLINK_HAS_FONTS
+    // Mantiene las tipografias cargadas mientras exista el editor (ver la
+    // nota en UnityLinkFontData). Va primero para crearse antes que nada.
+    juce::SharedResourcePointer<UnityLinkFontData> fontHolder;
+   #endif
+
 public:
     UnityLookAndFeel()
     {

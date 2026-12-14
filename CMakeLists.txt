@@ -5,7 +5,15 @@ if(NOT CMAKE_OSX_ARCHITECTURES AND APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
 endif()
 
-project(UnityLink VERSION 1.1.0 LANGUAGES C CXX)
+# Version del plugin: la pone CI desde el tag del release (variable de entorno
+# UNITYLINK_VERSION, p.ej. "1.1.14"), asi el plugin sabe que version es de
+# verdad y el aviso "Version X disponible" desaparece al actualizar.
+set(UL_VERSION "1.1.0")
+if(DEFINED ENV{UNITYLINK_VERSION} AND "$ENV{UNITYLINK_VERSION}" MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    set(UL_VERSION "$ENV{UNITYLINK_VERSION}")
+endif()
+
+project(UnityLink VERSION ${UL_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,13 +58,12 @@ FetchContent_MakeAvailable(qrcodegen)
 add_library(ul_qrcodegen STATIC ${qrcodegen_SOURCE_DIR}/cpp/qrcodegen.cpp)
 target_include_directories(ul_qrcodegen PUBLIC ${qrcodegen_SOURCE_DIR}/cpp)
 
-# ---------------------------------------------------------------- Fuentes (Barlow + Allura, OFL)
-# Allura es la cursiva de la firma "Nacho Peace" (la misma que usan los otros
-# plugins de Peace Audio Labs, p.ej. UnityFlow). Cada fuente vive en su propia
-# carpeta dentro de google/fonts (ofl/<familia>/Archivo.ttf).
+# ---------------------------------------------------------------- Fuentes (Barlow, OFL)
+# Cada fuente vive en su propia carpeta dentro de google/fonts
+# (ofl/<familia>/Archivo.ttf).
 set(UL_FONT_DIR "${CMAKE_BINARY_DIR}/fonts")
 set(UL_FONT_FILES "")
-foreach(f Barlow-Light Barlow-Medium Barlow-SemiBold Allura-Regular)
+foreach(f Barlow-Light Barlow-Medium Barlow-SemiBold)
     string(REGEX REPLACE "-.*" "" ulFam "${f}")
     string(TOLOWER "${ulFam}" ulFamLower)
     set(dst "${UL_FONT_DIR}/${f}.ttf")
@@ -126,14 +133,14 @@ target_compile_definitions(UnityLink PUBLIC
     JUCE_DISPLAY_SPLASH_SCREEN=0
     UNITYLINK_VERSION="${PROJECT_VERSION}")
 
-if(UL_FONT_COUNT EQUAL 4)
+if(UL_FONT_COUNT EQUAL 3)
     juce_add_binary_data(UnityLinkData SOURCES ${UL_FONT_FILES})
     target_link_libraries(UnityLink PRIVATE UnityLinkData)
     target_compile_definitions(UnityLink PUBLIC UNITYLINK_HAS_FONTS=1)
-    message(STATUS "UnityLink: fuentes Barlow + Allura embebidas")
+    message(STATUS "UnityLink: fuentes Barlow embebidas")
 else()
     target_compile_definitions(UnityLink PUBLIC UNITYLINK_HAS_FONTS=0)
-    message(WARNING "UnityLink: no se encontraron todas las fuentes (Barlow/Allura), se usará la fuente del sistema")
+    message(WARNING "UnityLink: no se encontraron todas las fuentes (Barlow), se usará la fuente del sistema")
 endif()
 
 if(MSVC)

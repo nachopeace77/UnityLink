@@ -31,9 +31,23 @@ public:
     }
 
 private:
+    /* Solo avisa de versiones NUEVAS DEL PLUGIN. El repositorio publica en
+       los mismos releases tanto el plugin como UnityLink Studio, y a veces un
+       release sale sin los instaladores del plugin (p.ej. solo Studio). Por
+       eso no se usa "releases/latest": se recorren los releases publicados y
+       se toma el mas nuevo que trae el instalador del plugin para ESTE
+       sistema, y el link apunta a ese archivo exacto (nunca a Studio). */
     void run() override
     {
-        juce::URL url ("https://api.github.com/repos/nachopeace77/UnityLink/releases/latest");
+       #if JUCE_WINDOWS
+        const juce::String assetName ("UnityLink-Windows-Setup.exe");
+       #elif JUCE_MAC
+        const juce::String assetName ("UnityLink-macOS-Installer.pkg");
+       #else
+        const juce::String assetName ("UnityLink-Linux-VST3.zip");
+       #endif
+
+        juce::URL url ("https://api.github.com/repos/nachopeace77/UnityLink/releases?per_page=30");
         const auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
                                .withConnectionTimeoutMs (6000)
                                .withExtraHeaders ("User-Agent: UnityLink-Plugin\r\nAccept: application/vnd.github+json");
@@ -46,31 +60,42 @@ private:
         if (threadShouldExit())
             return;
 
-        auto parsed = juce::JSON::parse (body);
-        const auto tag = parsed.getProperty ("tag_name", juce::var()).toString();
-        if (tag.isEmpty())
+        const auto parsed = juce::JSON::parse (body);
+        const auto* releases = parsed.getArray();
+        if (releases == nullptr)
             return;
 
-        const auto remote = tag.startsWithChar ('v') ? tag.substring (1) : tag;
-        const auto current = juce::String (UNITYLINK_VERSION);
-        if (! isNewer (remote, current))
+        juce::String bestVersion, bestUrl;
+        for (const auto& rel : *releases)
+        {
+            if ((bool) rel.getProperty ("draft", false) || (bool) rel.getProperty ("prerelease", false))
+                continue;
+
+            auto tag = rel.getProperty ("tag_name", juce::var()).toString();
+            if (tag.startsWithChar ('v')) tag = tag.substring (1);
+            if (tag.isEmpty() || (bestVersion.isNotEmpty() && ! isNewer (tag, bestVersion)))
+                continue;
+
+            if (const auto* assets = rel.getProperty ("assets", juce::var()).getArray())
+                for (const auto& a : *assets)
+                    if (a.getProperty ("name", juce::var()).toString() == assetName)
+                    {
+                        bestVersion = tag;
+                        bestUrl = a.getProperty ("browser_download_url", juce::var()).toString();
+                        break;
+                    }
+        }
+
+        if (bestVersion.isEmpty() || bestUrl.isEmpty())
             return;
 
-       #if JUCE_WINDOWS
-        const juce::String assetName ("UnityLink-Windows-Setup.exe");
-       #elif JUCE_MAC
-        const juce::String assetName ("UnityLink-macOS-Installer.pkg");
-       #else
-        const juce::String assetName;
-       #endif
-
-        const auto downloadUrl = assetName.isNotEmpty()
-            ? "https://github.com/nachopeace77/UnityLink/releases/latest/download/" + assetName
-            : juce::String ("https://github.com/nachopeace77/UnityLink/releases/latest");
+        if (! isNewer (bestVersion, juce::String (UNITYLINK_VERSION)))
+            return;
 
         if (callback != nullptr && ! threadShouldExit())
         {
             auto cb = callback;
+            const auto remote = bestVersion, downloadUrl = bestUrl;
             juce::MessageManager::callAsync ([cb, remote, downloadUrl]
             {
                 cb (remote, downloadUrl);
