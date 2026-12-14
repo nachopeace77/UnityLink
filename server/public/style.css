@@ -90,6 +90,18 @@ input:focus { border-color: rgba(46,242,201,.6); }
 .stageFoot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center;
   padding: 14px 20px; background: linear-gradient(0deg, rgba(7,9,15,.85), transparent); }
 .transport { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+/* Pausa / Escuchar del oyente (solo local, no detiene al estudio) */
+.pauseBtn { align-self: center; flex: none; width: 46px; height: 46px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  display: inline-grid; place-items: center; background: var(--grad); color: #04110e; -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 6px 22px rgba(46,242,201,.22); transition: transform .12s ease, box-shadow .2s ease; touch-action: manipulation; }
+.pauseBtn:hover { box-shadow: 0 8px 28px rgba(46,242,201,.35); }
+.pauseBtn:active { transform: scale(.94); }
+.pauseBtn:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.pauseBtn svg { width: 22px; height: 22px; fill: currentColor; }
+.pauseBtn .ic-play { display: none; margin-left: 2px; }
+.pauseBtn.paused .ic-play { display: block; }
+.pauseBtn.paused .ic-pause { display: none; }
+.pauseBtn.paused { background: var(--bg2); color: var(--mint); box-shadow: inset 0 0 0 1.5px var(--mint); }
 .pos { font-size: 34px; font-weight: 500; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
 .state { color: var(--dim); font-size: 14px; }
 .state.playing { color: var(--mint); }
@@ -97,7 +109,7 @@ input:focus { border-color: rgba(46,242,201,.6); }
 .sep { margin: 0 8px; opacity: .5; }
 
 .controls { margin-top: 14px; padding: 16px 20px; display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
-.ctrl { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 200px; }
+.ctrl { display: flex; flex-direction: column; gap: 8px; flex: 1 1 240px; min-width: 0; }
 input[type=range] { -webkit-appearance: none; appearance: none; padding: 0; height: 6px; border: 0; border-radius: 6px;
   background: linear-gradient(90deg, var(--blue), var(--mint)); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--text); box-shadow: 0 2px 10px rgba(0,0,0,.5); }
@@ -108,7 +120,7 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .seg button.on { color: #04110e; background: var(--grad); }
 
 .ctrlHead label { white-space: nowrap; }
-.ctrlHead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ctrlHead { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
 .val { font-size: 12.5px; font-weight: 600; color: var(--mint); letter-spacing: .04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .meter { position: relative; height: 10px; border-radius: 6px; background: var(--bg2); overflow: hidden; margin-top: 6px; }
 #meterFill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px;
@@ -224,6 +236,7 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
   .topRight { gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: 1 0 100%; }
   .btn.small { padding: 8px 10px; font-size: 11px; }
   .pos { font-size: 28px; }
+  .pauseBtn { width: 42px; height: 42px; } .pauseBtn svg { width: 20px; height: 20px; }
   .stageFoot { flex-direction: column-reverse; align-items: flex-start; gap: 2px; padding: 12px 16px; }
   .stats { font-size: 11px; }
   .chat .btn { padding: 14px 14px; }

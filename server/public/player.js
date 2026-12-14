@@ -7,7 +7,7 @@ const store = { get: (k) => { try { return localStorage.getItem(k); } catch (_) 
 
 const UL = {
   room: '', name: '', pass: '', ws: null, fatal: false,
-  ctx: null, bus: null, gain: null, analyser: null, nextTime: 0, target: 0.18, volumeDb: 0, muted: false,
+  ctx: null, bus: null, gain: null, analyser: null, nextTime: 0, target: 0.18, volumeDb: 0, muted: false, paused: false, sources: new Set(),
   peakHold: -100, peakHoldUntil: 0,
   format: null, decoder: null, decoderKind: null, decoderLoading: null, metaQ: [],
   batch: { L: [], R: [], n: 0, sr: 48000, pos: -1, playing: false },
@@ -29,13 +29,13 @@ const I18N = {
     live_from: 'EN VIVO DESDE', listening: 'ESCUCHANDO', studio: 'Estudio',
     volume: 'Volumen', level: 'Nivel recibido', latency: 'Latencia', lat_low: 'Baja', lat_normal: 'Normal', lat_stable: 'Estable',
     mute: 'Silenciar', unmute: 'Activar audio', vol_unity: '0.0 dB · igual al estudio', peak: 'PICO',
-    playing: 'REPRODUCIENDO', stopped: 'DETENIDO',
+    playing: 'REPRODUCIENDO', stopped: 'DETENIDO', paused: 'EN PAUSA', pause: 'Pausar', resume: 'Escuchar',
     tb_title: 'TALKBACK · HÁBLALE AL ESTUDIO', tb_lock: 'Dejar abierto', tb_unlock: 'Cerrar micrófono', tb_duck: 'Bajar la música mientras hablo',
     tb_hold: 'Mantén para hablar', tb_talking: 'Hablando…', tb_heard: 'El estudio te está escuchando.',
     tb_idle: 'Mantén pulsado el botón y habla. El estudio te escucha en sus monitores.',
     tb_disabled: 'El estudio desactivó el talkback.', tb_offline: 'El estudio no está en vivo',
     tb_other: 'está hablando con el estudio…', tb_busy: 'está hablando, espera un momento',
-    mic_unsupported: 'Tu navegador no permite usar el micrófono aquí (se necesita https)', mic_denied: 'Permite el micrófono para hablar con el estudio',
+    mic_unsupported: 'Tu navegador no permite usar el micrófono aquí (se necesita https)', mic_denied: 'Permite el micrófono para hablar con el estudio', mic_error: 'No se pudo abrir el micrófono. Cierra otras apps que lo estén usando y vuelve a intentarlo.',
     mic_denied_safari: 'Este sitio sigue bloqueando el micrófono para iPhone/iPad (afecta a Safari y también a Chrome, ya que en iOS usan el mismo motor). Toca el ícono "aA" o "⚙" junto a la dirección → Ajustes de este sitio web → Micrófono → Permitir, y recarga la página (en iPhone: Ajustes → Safari → Micrófono → Permitir para este sitio).',
     mic_private: 'El micrófono no funciona en modo de Navegación Privada en iPhone/iPad. Cierra esta pestaña privada y abre el mismo link en una pestaña normal para poder hablar con el estudio.',
     mic_denied_chrome: 'Haz clic en el ícono de información o candado junto a la dirección → Permisos del sitio → Micrófono → Permitir. Si sigue sin funcionar, revisa también en Ajustes del Sistema → Privacidad y seguridad → Micrófono, que tu navegador tenga acceso, y recarga la página.',
@@ -68,13 +68,13 @@ const I18N = {
     live_from: 'LIVE FROM', listening: 'LISTENING', studio: 'Studio',
     volume: 'Volume', level: 'Incoming level', latency: 'Latency', lat_low: 'Low', lat_normal: 'Normal', lat_stable: 'Stable',
     mute: 'Mute', unmute: 'Unmute', vol_unity: '0.0 dB · same as the studio', peak: 'PEAK',
-    playing: 'PLAYING', stopped: 'STOPPED',
+    playing: 'PLAYING', stopped: 'STOPPED', paused: 'PAUSED', pause: 'Pause', resume: 'Listen',
     tb_title: 'TALKBACK · TALK TO THE STUDIO', tb_lock: 'Keep open', tb_unlock: 'Close mic', tb_duck: 'Lower the music while I talk',
     tb_hold: 'Hold to talk', tb_talking: 'Talking…', tb_heard: 'The studio can hear you.',
     tb_idle: 'Hold the button and speak. The studio hears you on its monitors.',
     tb_disabled: 'The studio turned talkback off.', tb_offline: 'The studio is not live',
     tb_other: 'is talking to the studio…', tb_busy: 'is talking, please wait a moment',
-    mic_unsupported: 'Your browser does not allow the microphone here (https is required)', mic_denied: 'Allow the microphone to talk to the studio',
+    mic_unsupported: 'Your browser does not allow the microphone here (https is required)', mic_denied: 'Allow the microphone to talk to the studio', mic_error: 'Could not open the microphone. Close other apps using it and try again.',
     mic_denied_safari: 'This site is still blocking the microphone on iPhone/iPad (this affects Safari and also Chrome, since iOS forces them to share the same engine). Tap the "aA" or "⚙" icon next to the address bar → Website Settings → Microphone → Allow, then reload the page (on iPhone: Settings → Safari → Microphone → Allow for this site).',
     mic_private: 'The microphone does not work in Private Browsing on iPhone/iPad. Close this private tab and open the same link in a regular tab to talk to the studio.',
     mic_denied_chrome: 'Click the info/lock icon next to the address bar → Site settings → Microphone → Allow. If it still does not work, also check System Settings → Privacy & Security → Microphone to make sure your browser has access, then reload the page.',
@@ -117,6 +117,7 @@ function applyLanguage() {
   for (const s of document.querySelectorAll('#langBtn span')) s.classList.toggle('on', s.dataset.l === LANG);
   updateVolLabel();
   $('#muteBtn').textContent = UL.muted ? t('unmute') : t('mute');
+  { const pb = document.getElementById('pauseBtn'); if (pb) { const l = UL.paused ? t('resume') : t('pause'); pb.setAttribute('aria-label', l); pb.title = l; } }
   if (!$('#overlayText').textContent) $('#overlayText').textContent = t('o_waiting');
   if (typeof TB !== 'undefined') {
     $('#talkLabel').textContent = TB.on ? t('tb_talking') : t('tb_hold');
@@ -167,9 +168,17 @@ $('#joinForm').addEventListener('submit', async (e) => {
 });
 
 // ------------------------------------------------------------------ Audio
+// Safari (iPhone/iPad/Mac) tiene navigator.audioSession. En modo 'playback' la música
+// suena con la mejor calidad, pero Safari NO deja abrir el micrófono en ese modo
+// (aunque el permiso esté concedido). Por eso el talkback cambia a 'play-and-record'
+// solo mientras usa el micrófono, y luego vuelve a 'playback'.
+function setAudioSession(type) {
+  try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch (_) {}
+}
+
 function startAudio() {
   if (UL.ctx) { UL.ctx.resume(); return; }
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
+  setAudioSession('playback');
   const AC = window.AudioContext || window.webkitAudioContext;
   try { UL.ctx = new AC({ latencyHint: 'interactive', sampleRate: 48000 }); }
   catch (_) { UL.ctx = new AC({ latencyHint: 'interactive' }); }
@@ -325,10 +334,22 @@ function schedule(L, R, sr, pos, playing) {
   const now = ctx.currentTime;
   if (UL.nextTime < now + 0.012 || UL.nextTime > now + UL.target + 0.4) UL.nextTime = now + UL.target;
 
+  // En pausa (solo para este oyente): no se reproduce nada, pero se sigue la posición
+  // del estudio para que el minuto y los comentarios sigan correctos. El estudio no se entera.
+  if (UL.paused) {
+    UL.timeline.push({ t: UL.nextTime, pos, playing });
+    if (UL.timeline.length > 300) UL.timeline.splice(0, 100);
+    UL.nextTime += n / sr;
+    if (!UL.live) setLive(true);
+    return;
+  }
+
   const src = ctx.createBufferSource();
   src.buffer = buf;
   src.connect(UL.bus);
   src.start(UL.nextTime);
+  UL.sources.add(src);
+  src.onended = () => UL.sources.delete(src);
 
   UL.timeline.push({ t: UL.nextTime, pos, playing });
   if (UL.timeline.length > 300) UL.timeline.splice(0, 100);
@@ -489,12 +510,14 @@ function setFormat(f) {
 function addMessage(m) {
   const el = document.createElement('div');
   el.className = 'msg' + (m.role === 'studio' ? ' studio' : '');
-  const tEl = document.createElement('span'); tEl.className = 't'; tEl.textContent = fmtTime(m.pos);
+  // Las respuestas del estudio no llevan minuto: el estudio solo responde mensajes.
+  const tEl = m.role === 'studio' ? null : document.createElement('span');
+  if (tEl) { tEl.className = 't'; tEl.textContent = fmtTime(m.pos); }
   const body = document.createElement('div');
   const who = document.createElement('div'); who.className = 'who'; who.textContent = m.role === 'studio' ? (UL.studio || t('studio')) : m.from;
   const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = m.text;
   body.append(who, txt);
-  el.append(tEl, body);
+  if (tEl) el.append(tEl, body); else el.append(body);
   const feed = $('#feed');
   feed.append(el);
   feed.scrollTop = feed.scrollHeight;
@@ -534,6 +557,27 @@ $('#volume').addEventListener('input', (e) => {
   applyGain();
 });
 $('#volume').addEventListener('dblclick', () => { $('#volume').value = 0; $('#volume').dispatchEvent(new Event('input')); });
+// Pausa / Escuchar: solo afecta a este oyente. El estudio sigue transmitiendo y los demás
+// oyentes no se ven afectados. Al volver a escuchar se retoma en vivo (no se acumula retraso).
+function setPaused(p) {
+  UL.paused = p;
+  if (p) { for (const s of UL.sources) { try { s.stop(); } catch (_) {} } UL.sources.clear(); }
+  else if (UL.ctx) UL.ctx.resume();
+  UL.nextTime = 0;
+  const b = $('#pauseBtn');
+  b.classList.toggle('paused', p);
+  b.setAttribute('aria-label', p ? t('resume') : t('pause'));
+  b.title = p ? t('resume') : t('pause');
+  if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = p ? 'paused' : 'playing'; } catch (_) {} }
+}
+$('#pauseBtn').addEventListener('click', () => setPaused(!UL.paused));
+if ('mediaSession' in navigator) {
+  try {
+    navigator.mediaSession.setActionHandler('pause', () => setPaused(true));
+    navigator.mediaSession.setActionHandler('play', () => setPaused(false));
+  } catch (_) {}
+}
+
 $('#muteBtn').addEventListener('click', () => {
   UL.muted = !UL.muted;
   $('#muteBtn').textContent = UL.muted ? t('unmute') : t('mute');
@@ -677,8 +721,8 @@ function frame() {
     $('#stamp').textContent = fmtTime(pos);
   }
   const st = $('#playState');
-  st.textContent = playing ? '▶ ' + t('playing') : '❚❚ ' + t('stopped');
-  st.classList.toggle('playing', playing);
+  st.textContent = UL.paused ? '❚❚ ' + t('paused') : playing ? '▶ ' + t('playing') : '❚❚ ' + t('stopped');
+  st.classList.toggle('playing', playing && !UL.paused);
 
   if (UL.ctx && doText) {
     const buffer = Math.max(0, UL.nextTime - UL.ctx.currentTime);
@@ -696,7 +740,8 @@ requestAnimationFrame(frame);
 
 // ------------------------------------------------------------------ Talkback (cliente -> estudio)
 const TB = { stream: null, node: null, enc: null, kind: null, on: false, locked: false, allowed: true,
-             seq: 0, ts: 0, acc: new Float32Array(0), rpos: 0, rlast: 0, level: 0, starting: false };
+             seq: 0, ts: 0, acc: new Float32Array(0), rpos: 0, rlast: 0, level: 0, starting: false,
+             src: null, sink: null, worklet: null, relT: 0 };
 
 function toast(text, ms) {
   const el = $('#toast');
@@ -719,10 +764,13 @@ function setTalkbackAllowed(ok) {
 async function ensureMic() {
   if (TB.stream) return true;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(t('mic_unsupported')); return false; }
+  setAudioSession('play-and-record');   // Safari: sin esto el micrófono se rechaza
   try {
     TB.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   } catch (err) {
+    setAudioSession('playback');
+    try { console.warn('UnityLink talkback: getUserMedia falló', err && err.name, err && err.message); } catch (_) {}
     const ua = navigator.userAgent;
     // iOS obliga a TODOS los navegadores (Safari, Chrome/CriOS, Firefox/FxiOS, etc.) a usar el
     // motor WebKit de Apple, así que comparten la misma restricción de permisos de micrófono
@@ -748,15 +796,18 @@ async function ensureMic() {
     if (err && err.name === 'NotAllowedError' && privateMode && isIOS) toast(t('mic_private'), 8000);
     else if (err && err.name === 'NotAllowedError' && isWebKitApple) toast(t('mic_denied_safari'), 7000);
     else if (err && err.name === 'NotAllowedError' && isMacChrome) toast(t('mic_denied_chrome'), 7000);
-    else toast(t('mic_denied'));
+    else if (err && err.name === 'NotAllowedError') toast(t('mic_denied'));
+    else toast(t('mic_error') + (err && err.name ? ` (${err.name})` : ''), 6000);
     return false;
   }
   const ctx = UL.ctx;
   const src = ctx.createMediaStreamSource(TB.stream);
   const sink = ctx.createGain(); sink.gain.value = 0; // nunca te escuchas a ti mismo
+  TB.src = src; TB.sink = sink;
   try {
     const code = `class C extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('ul-mic',C);`;
-    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'application/javascript' })));
+    if (!TB.worklet) TB.worklet = ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'application/javascript' })));
+    await TB.worklet;
     TB.node = new AudioWorkletNode(ctx, 'ul-mic', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 });
     TB.node.port.onmessage = (e) => onMic(e.data);
   } catch (_) {
@@ -784,6 +835,18 @@ async function ensureMic() {
   }
   if (!TB.kind) TB.kind = 'pcm';
   return true;
+}
+
+// En Safari se suelta el micrófono unos segundos después de dejar de hablar, para volver
+// al modo 'playback' (mejor calidad de la música). En otros navegadores se mantiene abierto.
+function releaseMic() {
+  if (TB.on || TB.locked || TB.starting || !TB.stream || !navigator.audioSession) return;
+  try { TB.stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+  for (const n of [TB.src, TB.node, TB.sink]) { try { n && n.disconnect(); } catch (_) {} }
+  try { TB.enc && TB.enc.close(); } catch (_) {}
+  TB.stream = TB.src = TB.node = TB.sink = TB.enc = null;
+  TB.kind = null;
+  setAudioSession('playback');
 }
 
 function resampleTo48k(input) {
@@ -841,6 +904,7 @@ function sendTalk(codec, frames, sr, payload) {
 
 async function startTalk() {
   if (TB.on || TB.starting || !TB.allowed || !UL.ctx) return;
+  clearTimeout(TB.relT);
   TB.starting = true;
   const ok = await ensureMic();
   TB.starting = false;
@@ -864,6 +928,8 @@ function stopTalk(force) {
   $('#talkLabel').textContent = t('tb_hold');
   if (TB.allowed) setTalkStatus(t('tb_idle'));
   applyGain();
+  clearTimeout(TB.relT);
+  TB.relT = setTimeout(releaseMic, 4000);
 }
 
 {
