@@ -152,14 +152,14 @@ export class Studio extends DurableObject {
     return id ? this.getProject(id) : null;
   }
 
-  publicView(p) {
+  publicView(p, counts = {}) {
     return {
       title: p.title, artist: p.artist, cover: !!p.cover, coverV: p.coverV || 0, locked: p.locked,
       tracks: p.tracks.map((t, i) => ({
         id: t.id, n: i + 1, title: t.title, duration: t.duration || 0, size: t.size, format: t.format,
         sampleRate: t.sampleRate || 0, lufs: typeof t.lufs === 'number' ? t.lufs : null, rms: typeof t.rms === 'number' ? t.rms : null,
         peaks: Array.isArray(t.peaks) ? t.peaks : null,
-        locked: p.locked || t.locked, approved: !!t.approved,
+        locked: p.locked || t.locked, approved: !!t.approved, comments: counts[t.id] || 0,
       })),
     };
   }
@@ -176,12 +176,12 @@ export class Studio extends DurableObject {
     t.approvedAt = Date.now();
     p.updatedAt = Date.now();
     await this.s.put('proj:' + p.id, p);
-    return this.publicView(p);
+    return this.publicView(p, await this.commentCounts(p.id));
   }
 
   async viewByToken(token) {
     const p = await this.projectByToken(token);
-    return p ? this.publicView(p) : null;
+    return p ? this.publicView(p, await this.commentCounts(p.id)) : null;
   }
 
   // Devuelve lo necesario para servir un archivo (el Worker lo envía desde R2)

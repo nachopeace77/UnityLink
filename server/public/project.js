@@ -14,6 +14,7 @@ const I18N = {
     empty: 'Aún no hay comentarios en esta canción. Escribe lo que quieras cambiar: queda marcado en el minuto exacto.',
     lock_title: 'Descarga deshabilitada', lock_text: 'La descarga se activará de forma automática al completarse el pago correspondiente.',
     ok: 'Entendido', back: 'Volver', download: 'Descargar', locked: 'Descarga bloqueada', unlocked: 'Descarga disponible', comment_btn: 'Comentario',
+    comments: 'Comentarios',
     need_name: 'Escribe tu nombre para comentar', sent: 'Comentario enviado al estudio',
     err: 'No se pudo enviar. Revisa tu conexión.', play_err: 'Este navegador no puede reproducir este formato.',
     versions: 'versiones', approve: 'APROBAR', approved: '✓ APROBADA', approve_sent: 'Preferencia guardada', single_version: 'MASTER',
@@ -30,6 +31,7 @@ const I18N = {
     empty: 'No comments on this song yet. Write what you would like changed: it is stamped with the exact time.',
     lock_title: 'Download disabled', lock_text: 'The download will activate automatically once payment is completed.',
     ok: 'Got it', back: 'Back', download: 'Download', locked: 'Download locked', unlocked: 'Download available', comment_btn: 'Comment',
+    comments: 'Comments',
     need_name: 'Enter your name to comment', sent: 'Comment sent to the studio',
     err: 'Could not send. Check your connection.', play_err: 'This browser cannot play this format.',
     versions: 'versions', approve: 'APPROVE', approved: '✓ APPROVED', approve_sent: 'Preference saved', single_version: 'MASTER',
@@ -162,6 +164,7 @@ function renderTracks() {
   const ol = $('#tracks');
   ol.innerHTML = S.album.tracks.map((tr, i) => `
     <li class="trk${i === S.idx ? ' on' : ''}${S.cmtOpen && i !== S.idx ? ' hiddenRow' : ''}" data-i="${i}">
+      ${tr.comments ? `<span class="cmtBadge" title="${t('comments')}"><svg viewBox="0 0 24 24">${ICON.comment}</svg>${tr.comments}</span>` : ''}
       <span class="trkNum">${i === S.idx && !audio.paused ? '<svg viewBox="0 0 24 24" width="15" height="15">' + ICON.pause + '</svg>' : tr.n}</span>
       <div class="grow"><div class="tt ell">${esc(tr.title)}</div>
         <div class="sub">${[esc(tr.format || ''), fmtHz(tr.sampleRate)]
