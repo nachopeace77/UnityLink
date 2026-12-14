@@ -90,6 +90,33 @@ function peaksFor(tr) {
 }
 function waveBars(id, n) { return peaksFor({ id, peaks: null }).slice(0, n).map((v) => `<span style="height:${Math.max(3, Math.round(v * 20))}px"></span>`).join(''); }
 
+// Remuestrea los picos a más puntos por interpolación lineal, para que la
+// onda se vea densa y continua (como Samply) sin importar cuántos picos
+// haya calculado el estudio al subir el archivo.
+function resamplePeaks(peaks, count) {
+  if (peaks.length === count) return peaks;
+  const out = new Array(count);
+  const last = peaks.length - 1;
+  for (let i = 0; i < count; i++) {
+    const t = (i / (count - 1)) * last;
+    const i0 = Math.floor(t), i1 = Math.min(last, i0 + 1), f = t - i0;
+    out[i] = peaks[i0] * (1 - f) + peaks[i1] * f;
+  }
+  return out;
+}
+
+function roundRect(g, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + rr, y);
+  g.arcTo(x + w, y, x + w, y + h, rr);
+  g.arcTo(x + w, y + h, x, y + h, rr);
+  g.arcTo(x, y + h, x, y, rr);
+  g.arcTo(x, y, x + w, y, rr);
+  g.closePath();
+  g.fill();
+}
+
 function drawWave(canvas, peaks, ratio) {
   if (!canvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -99,17 +126,21 @@ function drawWave(canvas, peaks, ratio) {
   const g = canvas.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  const n = peaks.length;
-  const gap = Math.max(1, w / n * 0.28);
+  const count = Math.max(peaks.length, Math.min(360, Math.round(w / 2)));
+  const bars = resamplePeaks(peaks, count);
+  const n = bars.length;
+  const gap = Math.max(.5, w / n * 0.12);
   const bw = Math.max(1, w / n - gap);
   const mid = h / 2;
   const playedX = ratio * w;
   for (let i = 0; i < n; i++) {
     const x = (i / n) * w;
-    const bh = Math.max(2, peaks[i] * (h - 6));
-    g.fillStyle = x <= playedX ? '#e8ecf5' : 'rgba(232,236,245,.28)';
-    g.fillRect(x, mid - bh / 2, bw, bh);
+    const bh = Math.max(2, bars[i] * (h - 4));
+    g.fillStyle = x <= playedX ? '#e8ecf5' : 'rgba(232,236,245,.26)';
+    roundRect(g, x, mid - bh / 2, bw, bh, 1.5);
   }
+  g.fillStyle = '#2ef2c9';
+  g.fillRect(Math.max(0, Math.min(w - 2, playedX - 1)), 0, 2, h);
 }
 
 let waveRAF = null;
