@@ -458,7 +458,8 @@ function renderComments() {
   const prevScroll = list.scrollTop;
   list.innerHTML = S.comments.map((c) => `
     <div class="cm${c.role === 'studio' ? ' studio' : ''}">
-      <button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>
+      ${c.role === 'studio' ? '' /* el estudio solo responde: sin minuto ni "--:--" */
+        : `<button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>`}
       <div><div class="who">${esc(c.role === 'studio' ? t('studio') : c.from)}</div><div class="txt">${esc(c.text)}</div></div>
     </div>`).join('');
   list.scrollTop = atBottom ? list.scrollHeight : prevScroll;
