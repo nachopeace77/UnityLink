@@ -123,8 +123,42 @@ jobs:
             codesign --force --deep --sign - "$b"
           done
           mkdir -p dist/component
-          pkgbuild --root dist/pkgroot --identifier com.peaceaudiolabs.unitylink --version "${UNITYLINK_VERSION}" --install-location / dist/component/UnityLink-component.pkg
+          # JUCE usa el mismo identificador de bundle para VST3, AU y Standalone. Si el paquete los
+          # deja "reubicables", el Instalador intenta mover UnityLink.vst3 junto a UnityLink.app y falla
+          # (NSCocoaErrorDomain 516). Se desactiva la reubicacion para que cada uno quede en su carpeta.
+          pkgbuild --analyze --root dist/pkgroot dist/component/components.plist
+          cat dist/component/components.plist
+          PL=dist/component/components.plist
+          # Set si la clave existe; si no, Add (pkgbuild no siempre escribe todas las claves)
+          pset() { /usr/libexec/PlistBuddy -c "Set :$1:$2 $3" "$PL" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :$1:$2 $4 $3" "$PL"; }
+          i=0
+          while /usr/libexec/PlistBuddy -c "Print :$i:RootRelativeBundlePath" "$PL" >/dev/null 2>&1; do
+            pset $i BundleIsRelocatable false bool
+            pset $i BundleIsVersionChecked false bool
+            pset $i BundleOverwriteAction upgrade string
+            i=$((i+1))
+          done
+          echo "Bundles marcados como no reubicables: $i"
+          test "$i" -ge 3
+          pkgbuild --root dist/pkgroot --component-plist dist/component/components.plist --identifier com.peaceaudiolabs.unitylink --version "${UNITYLINK_VERSION}" --install-location / dist/component/UnityLink-component.pkg
+          rm -f dist/component/components.plist
+          pkgutil --expand dist/component/UnityLink-component.pkg dist/component/expanded
+          if grep -q 'relocatable="true"' dist/component/expanded/PackageInfo; then echo "ERROR: quedan bundles reubicables"; cat dist/component/expanded/PackageInfo; exit 1; fi
+          rm -rf dist/component/expanded
           productbuild --distribution installer/mac/Distribution.xml --package-path dist/component --resources installer/mac/resources dist/UnityLink-macOS-Installer.pkg || cp dist/component/UnityLink-component.pkg dist/UnityLink-macOS-Installer.pkg
+          # Prueba real del instalador: instala el .pkg en este Mac de CI y muestra el error exacto si falla
+          # (la app Instalador solo muestra un mensaje generico). No bloquea la publicacion de archivos.
+          echo "=== pkgutil --check-signature ==="; pkgutil --check-signature dist/UnityLink-macOS-Installer.pkg || true
+          echo "=== pkgutil --payload-files ==="; pkgutil --payload-files dist/UnityLink-macOS-Installer.pkg | head -20 || true
+          echo "=== installer -dominfo ==="; installer -dominfo -pkg dist/UnityLink-macOS-Installer.pkg || true
+          echo "=== installer -pkg (instalacion real de prueba) ==="
+          if sudo installer -pkg dist/UnityLink-macOS-Installer.pkg -target / -verboseR; then
+            echo "PRUEBA_INSTALADOR=OK"
+            ls -d /Library/Audio/Plug-Ins/VST3/UnityLink.vst3 /Library/Audio/Plug-Ins/Components/UnityLink.component /Applications/UnityLink.app
+          else
+            echo "PRUEBA_INSTALADOR=FALLO"; echo "::error::El instalador .pkg fallo al instalarse en CI"
+            sudo tail -60 /var/log/install.log || true
+          fi
           (cd dist/pkgroot/Library/Audio/Plug-Ins && ditto -c -k --keepParent VST3/UnityLink.vst3 ../../../../UnityLink-macOS-VST3.zip && ditto -c -k --keepParent Components/UnityLink.component ../../../../UnityLink-macOS-AU.zip)
           rm -rf dist/pkgroot
           lipo -info "$A/VST3/UnityLink.vst3/Contents/MacOS/UnityLink"

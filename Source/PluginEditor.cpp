@@ -28,62 +28,31 @@ void drawCard (juce::Graphics& g, juce::Rectangle<int> r)
     g.fillRect (juce::Rectangle<float> (f.getX() + 16, f.getY(), f.getWidth() - 32, 1.0f));
 }
 
-/** Dibuja texto relleno con un degradado de forma SEGURA.
+/** Firma "DESIGNED BY NACHO PEACE" en texto plano (Barlow, mayusculas con
+    espaciado). Solo usa las tipografias ya cargadas: liviana de dibujar y se
+    ve igual en Windows y Mac. */
+constexpr float sigTracking = 0.22f;
 
-    BUG ENCONTRADO EN macOS (la "ventana rota": fondo blanco a la izquierda y
-    azul solido a la derecha, tapando el diseno entero). Si la tipografia no se
-    puede cargar, "g.setGradientFill (grad); g.drawText (...)" deja un recorte
-    de glifos VACIO y el renderer de CoreGraphics lo interpreta como "sin
-    recorte": rellena TODA el area de dibujo con el degradado. Como el degradado
-    de la firma va de blanco -> blanco verdoso -> menta -> azul en horizontal,
-    el resultado era exactamente el patron que veiamos en pantalla (y por eso
-    la firma "Nacho Peace" nunca aparecia, y por eso tapaba hasta un fillAll
-    magenta de diagnostico: este bloque se pinta al final de paintRoot()).
-
-    Aqui convertimos el texto a Path y rellenamos la Path: si la tipografia
-    falla, la Path queda vacia y no se pinta nada (comportamiento seguro), y
-    caemos a un texto plano con una tipografia que si carga. Ademas recortamos
-    al rectangulo del texto, para que ningun fallo futuro pueda volver a pintar
-    fuera de el. */
-void drawGradientText (juce::Graphics& g, const juce::String& text, const juce::Font& font,
-                       juce::Rectangle<int> area, const juce::ColourGradient& grad,
-                       juce::Colour fallbackColour)
+float signatureWidth (float size)
 {
-    juce::GlyphArrangement ga;
-    ga.addLineOfText (font, text, (float) area.getX(),
-                      (float) area.getCentreY() + font.getHeight() * 0.32f);
-
-    juce::Path p;
-    ga.createPath (p);
-
-    g.saveState();
-    g.reduceClipRegion (area);   // el dano nunca puede salir de este rectangulo
-
-    if (p.isEmpty())
-    {
-        // La cursiva embebida no cargo: texto plano con una tipografia que si
-        // carga y color solido. Nunca un relleno gigante.
-        g.setColour (fallbackColour);
-        g.setFont (Fonts::get (Fonts::Medium, font.getHeight() * 0.8f, 0.04f));
-        g.drawText (text, area, juce::Justification::centredLeft);
-    }
-    else
-    {
-        g.setGradientFill (grad);
-        g.fillPath (p);
-    }
-
-    g.restoreState();
+    return juce::GlyphArrangement::getStringWidth (Fonts::get (Fonts::Medium, size, sigTracking), "DESIGNED BY ")
+         + juce::GlyphArrangement::getStringWidth (Fonts::get (Fonts::SemiBold, size, sigTracking), "NACHO PEACE");
 }
 
-/** Ancho del texto de la firma, con respaldos por si la cursiva no carga (un
-    ancho 0 generaria ademas un degradado degenerado de longitud cero). */
-float safeScriptTextWidth (const juce::Font& scriptFont, const juce::String& text, float fallback)
+void drawSignature (juce::Graphics& g, float x, juce::Rectangle<int> row, float size)
 {
-    float w = juce::GlyphArrangement::getStringWidth (scriptFont, text);
-    if (w > 8.0f) return w;
-    w = juce::GlyphArrangement::getStringWidth (Fonts::get (Fonts::Medium, scriptFont.getHeight(), 0.04f), text);
-    return w > 8.0f ? w : fallback;
+    auto byFont   = Fonts::get (Fonts::Medium, size, sigTracking);
+    auto nameFont = Fonts::get (Fonts::SemiBold, size, sigTracking);
+    const float byW = juce::GlyphArrangement::getStringWidth (byFont, "DESIGNED BY ");
+    const float nameW = juce::GlyphArrangement::getStringWidth (nameFont, "NACHO PEACE");
+
+    g.setColour (Palette::dim);
+    g.setFont (byFont);
+    g.drawText ("DESIGNED BY ", (int) x, row.getY(), (int) byW + 4, row.getHeight(), juce::Justification::centredLeft);
+
+    g.setColour (Palette::mint);
+    g.setFont (nameFont);
+    g.drawText ("NACHO PEACE", (int) (x + byW), row.getY(), (int) nameW + 4, row.getHeight(), juce::Justification::centredLeft);
 }
 } // namespace
 
@@ -325,16 +294,19 @@ void CommentsList::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
     auto inner = r.reduced (10.0f, 7.0f);
     auto top = inner.removeFromTop (18.0f);
 
-    // chip de tiempo
-    const auto time = formatTime (c.positionSec);
-    auto chip = top.removeFromLeft (50.0f);
-    g.setColour (Palette::mint.withAlpha (c.positionSec >= 0 ? 0.16f : 0.06f));
-    g.fillRoundedRectangle (chip, 6.0f);
-    g.setColour (c.positionSec >= 0 ? Palette::mint : Palette::dim);
-    g.setFont (Fonts::get (Fonts::SemiBold, 12.5f, 0.04f));
-    g.drawText (time, chip, juce::Justification::centred);
-
-    top.removeFromLeft (8.0f);
+    // chip de tiempo: solo en los comentarios del cliente. Las respuestas del
+    // estudio no llevan minuto (el estudio solo responde mensajes).
+    if (! c.fromStudio)
+    {
+        const auto time = formatTime (c.positionSec);
+        auto chip = top.removeFromLeft (50.0f);
+        g.setColour (Palette::mint.withAlpha (c.positionSec >= 0 ? 0.16f : 0.06f));
+        g.fillRoundedRectangle (chip, 6.0f);
+        g.setColour (c.positionSec >= 0 ? Palette::mint : Palette::dim);
+        g.setFont (Fonts::get (Fonts::SemiBold, 12.5f, 0.04f));
+        g.drawText (time, chip, juce::Justification::centred);
+        top.removeFromLeft (8.0f);
+    }
     g.setColour (c.fromStudio ? Palette::blue : Palette::text);
     g.setFont (Fonts::get (Fonts::SemiBold, 13.5f));
     g.drawText (c.fromStudio ? T ("Estudio", "Studio") : c.from, top, juce::Justification::centredLeft, true);
@@ -438,22 +410,15 @@ void SettingsPanel::paint (juce::Graphics& g)
     drawLabel (g, T ("IDIOMA  ·  LANGUAGE", "LANGUAGE  ·  IDIOMA"), r.getX(), r.getY(), r.getWidth());
 
     {
+        // Dos lineas a la izquierda de los botones: marca arriba, firma abajo.
         auto footR = card.reduced (32).removeFromBottom (38).withTrimmedRight (300);
-        const juce::String prefix = "PEACE AUDIO LABS  " + juce::String::fromUTF8 ("·") + "  ";
-        auto prefixFont = Fonts::get (Fonts::Medium, 11.5f, 0.12f);
-        const float prefixW = juce::GlyphArrangement::getStringWidth (prefixFont, prefix);
+        auto brandRow = footR.removeFromTop (19);
 
         g.setColour (Palette::dim);
-        g.setFont (prefixFont);
-        g.drawText (prefix, footR, juce::Justification::centredLeft);
+        g.setFont (Fonts::get (Fonts::Medium, 10.5f, sigTracking));
+        g.drawText ("PEACE AUDIO LABS", brandRow, juce::Justification::centredLeft);
 
-        auto sigR = footR.withTrimmedLeft ((int) prefixW);
-        auto sigFont = Fonts::script (17.0f);
-        juce::ColourGradient sigGrad (juce::Colours::white, (float) sigR.getX(), (float) sigR.getCentreY(),
-                                      Palette::blue, (float) sigR.getX() + 90.0f, (float) sigR.getCentreY(), false);
-        sigGrad.addColour (0.35, juce::Colour (0xffd6fbf3));
-        sigGrad.addColour (0.72, Palette::mint);
-        drawGradientText (g, "Nacho Peace", sigFont, sigR, sigGrad, Palette::mint);
+        drawSignature (g, (float) footR.getX(), footR, 10.5f);
     }
 }
 
@@ -478,11 +443,15 @@ UnityLinkEditor::UnityLinkEditor (UnityLinkProcessor& p)
     updateLink.setJustificationType (juce::Justification::centredLeft);
     updateLink.setFont (Fonts::get (Fonts::SemiBold, 12.0f, 0.03f), false, juce::Justification::centredLeft);
     updateLink.setColour (juce::HyperlinkButton::textColourId, Palette::mint);
-    updateChecker.checkAsync ([this] (juce::String newVersion, juce::String downloadUrl)
+    // SafePointer: si se cierra la ventana del plugin justo cuando llega la
+    // respuesta, no se toca un editor que ya no existe.
+    updateChecker.checkAsync ([safe = juce::Component::SafePointer<UnityLinkEditor> (this)] (juce::String newVersion, juce::String downloadUrl)
     {
-        updateLink.setButtonText (T ("Version ", "Version ") + newVersion + T (" disponible — clic para descargar", " available — click to download"));
-        updateLink.setURL (juce::URL (downloadUrl));
-        updateLink.setVisible (true);
+        if (safe == nullptr) return;
+        auto& link = safe->updateLink;
+        link.setButtonText (T ("Version ", "Version ") + newVersion + T (" disponible — clic para descargar", " available — click to download"));
+        link.setURL (juce::URL (downloadUrl));
+        link.setVisible (true);
     });
 
     liveButton.onClick = [this]
@@ -800,54 +769,33 @@ void UnityLinkEditor::paintRoot (juce::Graphics& g)
         }
     }
 
-    // Firma inferior (premium: texto de marca + cursiva "Nacho Peace")
+    // Firma inferior: "PEACE AUDIO LABS  |  DESIGNED BY NACHO PEACE", centrada en
+    // la franja libre debajo de las tarjetas (no toca el borde de "Sala privada").
     {
-        const juce::String leftText = U8 ("PEACE AUDIO LABS");
-        auto leftFont = Fonts::get (Fonts::Medium, 10.5f, 0.3f);
+        const juce::String leftText = "PEACE AUDIO LABS";
+        const float size = 10.0f;
+        auto leftFont = Fonts::get (Fonts::Medium, size, sigTracking);
         const float leftW = juce::GlyphArrangement::getStringWidth (leftFont, leftText);
+        const float sigW = signatureWidth (size);
 
-        const juce::String label = T ("DISEÑADO POR", "DESIGNED BY");
-        auto labelFont = Fonts::get (Fonts::SemiBold, 9.0f, 0.34f);
-        const float labelW = juce::GlyphArrangement::getStringWidth (labelFont, label);
-
-        const juce::String sigName = "Nacho Peace";
-        auto sigFont = Fonts::script (22.0f);
-        const float sigW = safeScriptTextWidth (sigFont, sigName, 130.0f);
-
-        const float gap1 = 16.0f, gap2 = 16.0f;
-        const float sigBlockW = juce::jmax (labelW, sigW);
-        const float totalW = leftW + gap1 + 1.0f + gap2 + sigBlockW;
+        const float gap = 14.0f;
+        const float totalW = leftW + gap + 1.0f + gap + sigW;
         float x = (float) baseW * 0.5f - totalW * 0.5f;
-        const float y0 = (float) baseH - 38.0f;
+
+        const int cardsBottom = midCard.getBottom();                 // 576
+        const int stripH = baseH - cardsBottom;                        // 24
+        const juce::Rectangle<int> row (0, cardsBottom + stripH / 2 - 6 + 1, baseW, 12);
 
         g.setColour (Palette::dim);
         g.setFont (leftFont);
-        g.drawText (leftText, (int) x, (int) y0 + 11, (int) leftW + 4, 16, juce::Justification::centredLeft);
-        x += leftW + gap1;
+        g.drawText (leftText, (int) x, row.getY(), (int) leftW + 4, row.getHeight(), juce::Justification::centredLeft);
+        x += leftW + gap;
 
         g.setColour (Palette::faint);
-        g.drawLine (x, y0 + 2.0f, x, y0 + 30.0f, 1.0f);
-        x += 1.0f + gap2;
+        g.drawLine (x, (float) row.getY(), x, (float) row.getBottom(), 1.0f);
+        x += 1.0f + gap;
 
-        g.setColour (Palette::dim);
-        g.setFont (labelFont);
-        g.drawText (label, (int) x, (int) y0, (int) sigBlockW + 6, 11, juce::Justification::centredLeft);
-
-        // Mismo degradado de 3 tonos que usa la firma en los demas plugins de la
-        // marca (blanco -> menta palido -> menta -> azul de marca).
-        juce::ColourGradient sigGrad (juce::Colours::white, x, y0 + 12.0f, Palette::blue, x + sigW, y0 + 12.0f, false);
-        sigGrad.addColour (0.35, juce::Colour (0xffd6fbf3));
-        sigGrad.addColour (0.72, Palette::mint);
-        drawGradientText (g, sigName, sigFont,
-                          juce::Rectangle<int> ((int) x, (int) y0 + 9, (int) sigW + 6, 26),
-                          sigGrad, Palette::mint);
-
-        juce::Path swoosh;
-        swoosh.startNewSubPath (x + 2.0f, y0 + 33.0f);
-        swoosh.cubicTo (x + sigW * 0.4f, y0 + 30.0f, x + sigW * 0.75f, y0 + 30.0f, x + sigW, y0 + 32.0f);
-        g.setGradientFill (juce::ColourGradient (Palette::mint.withAlpha (0.0f), x, y0 + 31.0f,
-                                                  Palette::blue.withAlpha (0.75f), x + sigW, y0 + 31.0f, false));
-        g.strokePath (swoosh, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        drawSignature (g, x, row, size);
     }
 
     // Toast
@@ -981,8 +929,9 @@ void UnityLinkEditor::copyNotes()
           << juce::Time::getCurrentTime().toString (true, true, false) << "\n\n";
 
     for (const auto& c : comments)
-        notes << "[" << CommentsList::formatTime (c.positionSec) << "]  "
-              << (c.fromStudio ? T ("Estudio", "Studio") : c.from) << ": " << c.text << "\n";
+        notes << (c.fromStudio ? juce::String ("   -> ") + T ("Estudio", "Studio")
+                               : "[" + CommentsList::formatTime (c.positionSec) + "]  " + c.from)
+              << ": " << c.text << "\n";
 
     juce::SystemClipboard::copyTextToClipboard (notes);
     showToast (T ("Notas de revisión copiadas al portapapeles", "Revision notes copied to the clipboard"));
