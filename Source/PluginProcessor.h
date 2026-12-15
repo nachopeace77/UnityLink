@@ -4,7 +4,8 @@
 #include <juce_data_structures/juce_data_structures.h>
 #include "StreamEngine.h"
 
-class UnityLinkProcessor final : public juce::AudioProcessor
+class UnityLinkProcessor final : public juce::AudioProcessor,
+                                 private juce::Timer
 {
 public:
     UnityLinkProcessor();
@@ -56,10 +57,17 @@ public:
     float getPeak (int channel) const noexcept { return peaks[juce::jlimit (0, 1, channel)].load(); }
     void decayPeaks() noexcept;
 
+    // El editor muestra un aviso cuando el plugin creó un link nuevo por su cuenta.
+    bool consumeRoomRenewed() noexcept { return roomRenewed.exchange (false); }
+
     static juce::String randomRoomCode();
     static juce::String randomKey();
 
 private:
+    void timerCallback() override;
+    static constexpr juce::int64 roomCloseMs = 10 * 60 * 1000; // igual que el servidor
+    juce::int64 lastActiveMs = 0;   // última vez que esta sala estuvo en vivo (0 = nunca)
+    std::atomic<bool> roomRenewed { false };
     juce::ApplicationProperties appProps;
     std::atomic<float> peaks[2] { { 0.0f }, { 0.0f } };
 

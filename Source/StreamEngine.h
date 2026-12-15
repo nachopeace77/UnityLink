@@ -50,6 +50,8 @@ public:
     void start (const Settings&);
     void stop();
     bool isActive() const noexcept { return active.load(); }
+    // true una sola vez cuando el servidor avisa que la sala ya terminó (pasaron 10 min).
+    bool consumeRoomClosed() noexcept { return roomClosed.exchange (false); }
     void setQuality (int q) noexcept { quality.store (juce::jlimit (0, numQualities - 1, q)); }
 
     // Talkback --------------------------------------------------------------------
@@ -129,6 +131,7 @@ private:
     juce::StringArray listenerNames, pendingChats;
     std::vector<Comment> comments;
     std::atomic<Status> status { Status::Offline };
+    std::atomic<bool> roomClosed { false };
     std::atomic<int> listenerCount { 0 }, commentsVersion { 0 };
     std::atomic<double> kbps { 0.0 };
 

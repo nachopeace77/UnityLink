@@ -3,12 +3,16 @@
 import { DurableObject } from 'cloudflare:workers';
 
 const MAX_LISTENERS = 50;
+// Cuando el estudio termina (STOP o cierra el plugin), el link sigue vivo 10 minutos por si
+// vuelve. Pasado ese margen la sala se cierra para siempre: quien abra el link ve
+// "Esta sesión terminó" y el plugin crea un link nuevo al volver a transmitir.
+const CLOSE_AFTER_MS = 10 * 60 * 1000;
 const ROOM_RE = /^[A-Z0-9]{4,12}$/;
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 const rid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 12);
 
 function defaultMeta() {
-  return { code: '', key: '', pass: '', name: '', format: null, history: [], lastPos: -1, talkback: true, talker: null, hostId: null };
+  return { code: '', key: '', pass: '', name: '', format: null, history: [], lastPos: -1, talkback: true, talker: null, hostId: null, endedAt: 0, closed: false };
 }
 
 export class Room extends DurableObject {
@@ -60,6 +64,22 @@ export class Room extends DurableObject {
     this.broadcast({ t: 'listeners', n: names.length, names });
   }
 
+  // Cierra la sala si el estudio terminó hace más de 10 minutos y no volvió.
+  async checkClosed() {
+    if (this.meta.closed) return true;
+    if (this.meta.endedAt && !this.host() && Date.now() - this.meta.endedAt >= CLOSE_AFTER_MS) {
+      this.meta.closed = true;
+      this.meta.history = [];
+      this.meta.talker = null;
+      await this.save();
+      for (const l of this.listeners()) { this.send(l, { t: 'closed' }); try { l.close(1000, 'closed'); } catch (_) {} }
+      return true;
+    }
+    return false;
+  }
+
+  async alarm() { await this.checkClosed(); }
+
   liveMessage() {
     return { t: 'live', name: this.meta.name, format: this.meta.format, talkback: this.meta.talkback };
   }
@@ -100,17 +120,20 @@ export class Room extends DurableObject {
   async webSocketError(ws) { await this.onGone(ws); }
 
   // El plugin avisa explícitamente (cierre de sesión/DAW, o STOP) antes de desconectar:
-  // es un cierre deliberado, así que mandamos 'ended' (pantalla de agradecimiento),
-  // no 'offline' (que implica una caída de red / reconexión).
+  // empieza el margen de 10 minutos para cerrar la sala.
   async onBye(ws) {
     if (this.host() !== ws) return;
     const a = this.att(ws);
     a.gone = true; this.setAtt(ws, a);
     this.meta.hostId = null;
+    this.meta.endedAt = Date.now();
     this.invalidate();
     if (this.meta.talker) this.releaseTalk(this.meta.talker.id);
     await this.save();
-    for (const l of this.listeners()) this.send(l, { t: 'ended', name: this.meta.name });
+    try { await this.ctx.storage.setAlarm(this.meta.endedAt + CLOSE_AFTER_MS + 1000); } catch (_) {}
+    // Durante el margen de 10 minutos el cliente queda en espera (igual que antes) y,
+    // si el estudio vuelve, sigue sonando solo. Al cerrarse la sala ve "Esta sesión terminó".
+    for (const l of this.listeners()) this.send(l, { t: 'offline' });
   }
 
   async onGone(ws) {
@@ -140,6 +163,7 @@ export class Room extends DurableObject {
   async onHost(ws, msg) {
     const code = clean(msg.room, 12).toUpperCase();
     if (code !== this.meta.code) return this.send(ws, { t: 'error', code: 'bad_room', msg: 'Código de sala inválido' });
+    if (await this.checkClosed()) return this.send(ws, { t: 'error', code: 'room_closed', msg: 'Esta sesión terminó. Pulsa NUEVA SALA.' });
     const key = clean(msg.key, 64);
     const current = this.host();
     if (current && current !== ws && this.meta.key && this.meta.key !== key) {
@@ -153,6 +177,8 @@ export class Room extends DurableObject {
     const a = this.att(ws);
     a.role = 'host';
     this.setAtt(ws, a);
+    this.meta.endedAt = 0;
+    try { await this.ctx.storage.deleteAlarm(); } catch (_) {}
     Object.assign(this.meta, {
       hostId: a.id, key, talkback: msg.talkback !== false, pass: clean(msg.pass, 64),
       name: clean(msg.name, 60) || 'UnityLink Studio', format: this.parseFormat(msg),
@@ -187,6 +213,7 @@ export class Room extends DurableObject {
     if (a.role) return;
     const code = clean(msg.room, 12).toUpperCase();
     if (code !== this.meta.code) return this.send(ws, { t: 'error', code: 'bad_room', msg: 'Código de sala inválido' });
+    if (await this.checkClosed()) return this.send(ws, { t: 'closed' });
     a.name = clean(msg.name, 40) || 'Cliente';
     a.pass = clean(msg.pass, 64);
     const h = this.host();

@@ -286,6 +286,14 @@ void StreamEngine::runSession (WebSocketClient& ws, const Settings& s)
             else if (t == "error")
             {
                 const auto code = v["code"].toString();
+                if (code == "room_closed")
+                {
+                    // La sala terminó hace más de 10 minutos: el plugin crea un link nuevo solo.
+                    roomClosed = true;
+                    setStatus (Status::Connecting, T ("Creando un link nuevo…", "Creating a new link…"));
+                    wait (3000);
+                    return;
+                }
                 setStatus (Status::Error,
                            code == "room_taken" ? T ("Esa sala ya está en uso. Pulsa NUEVA SALA.", "That room is already in use. Press NEW ROOM.")
                                                 : T ("Error del servidor: ", "Server error: ") + v["msg"].toString());
@@ -356,7 +364,9 @@ void StreamEngine::runSession (WebSocketClient& ws, const Settings& s)
 
     // Si el hilo se detuvo a propósito (stop() / cierre del plugin o del DAW) y seguíamos en vivo,
     // avisamos al servidor para que cierre la sala con un mensaje de despedida (no una caída de red).
-    if (threadShouldExit() && streaming.load())
+    // Aquí solo se llega después de haber estado en vivo. No se mira 'streaming':
+    // stop() lo apaga antes, y por eso la despedida nunca salía.
+    if (threadShouldExit())
     {
         auto bye = obj ({ { "t", "bye" } });
         ws.sendText (juce::JSON::toString (bye, true));
