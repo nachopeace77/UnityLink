@@ -9,6 +9,8 @@ const UL = {
   room: '', name: '', pass: '', ws: null, fatal: false,
   ctx: null, bus: null, gain: null, analyser: null, nextTime: 0, target: 0.18, volumeDb: 0, muted: false, paused: false, sources: new Set(),
   extra: 0, resyncs: 0, lastResyncAt: 0,
+  // Motor continuo (AudioWorklet): engine = 'loading' | 'worklet' | 'legacy'
+  engine: 'loading', node: null, pending: [], wl: null, wlAt: 0, drops: 0,
   peakHold: -100, peakHoldUntil: 0,
   format: null, decoder: null, decoderKind: null, decoderLoading: null, metaQ: [],
   batch: { L: [], R: [], n: 0, sr: 48000, pos: -1, playing: false },
@@ -206,6 +208,7 @@ function startAudio() {
   UL.bus.connect(UL.analyser);
   UL.gain.connect(UL.ctx.destination);
   applyGain();
+  startEngine();
   // desbloqueo silencioso (Safari)
   const b = UL.ctx.createBuffer(1, 1, UL.ctx.sampleRate);
   const s = UL.ctx.createBufferSource(); s.buffer = b; s.connect(UL.ctx.destination); s.start(0);
@@ -218,6 +221,34 @@ function startAudio() {
   UL.ctx.onstatechange = updateTapToPlay;
   setTimeout(updateTapToPlay, 1500);
 }
+
+// Motor de reproducción continuo en el hilo de audio (ver player-worklet.js). Si el
+// navegador no lo soporta, se usa el método anterior (programar bloques desde la página).
+function startEngine() {
+  const ctx = UL.ctx;
+  if (!ctx.audioWorklet || !window.AudioWorkletNode) { UL.engine = 'legacy'; flushPending(); return; }
+  const fail = () => { if (UL.engine === 'loading') { UL.engine = 'legacy'; flushPending(); } };
+  const timer = setTimeout(fail, 4000);
+  ctx.audioWorklet.addModule('/player-worklet.js').then(() => {
+    clearTimeout(timer);
+    if (UL.engine !== 'loading') return;
+    const node = new AudioWorkletNode(ctx, 'ul-player', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    node.port.onmessage = (e) => { if (e.data && e.data.t === 'stats') { UL.wl = e.data; UL.wlAt = performance.now(); } };
+    node.connect(UL.bus);
+    node.port.postMessage({ t: 'target', target: UL.target });
+    node.port.postMessage({ t: 'pause', paused: UL.paused });
+    UL.node = node;
+    UL.engine = 'worklet';
+    flushPending();
+  }, () => { clearTimeout(timer); fail(); });
+}
+
+function flushPending() {
+  const q = UL.pending; UL.pending = [];
+  for (const c of q) schedule(c.L, c.R, c.sr, c.pos, c.playing);
+}
+
+function engineMsg(m) { if (UL.node) UL.node.port.postMessage(m); }
 
 function updateTapToPlay() {
   const blocked = !!UL.ctx && UL.ctx.state !== 'running' && document.visibilityState === 'visible';
@@ -328,7 +359,7 @@ function onPacket(ab) {
   } else if (codec === 1) {
     if (!UL.decoder) { ensureOpus(); return; }
     if (UL.decoderKind === 'webcodecs') {
-      if (UL.decoder.decodeQueueSize > 40) return;
+      if (UL.decoder.decodeQueueSize > 100) { UL.drops++; engineMsg({ t: 'drop' }); return; }
       UL.metaQ.push({ pos, playing });
       try { UL.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: seq * 10000, data: payload })); }
       catch (_) { UL.metaQ.pop(); }
@@ -358,16 +389,20 @@ function flush() {
   b.L = []; b.R = []; b.n = 0;
 }
 
-// El reloj del estudio y el del telefono nunca corren exactamente igual (unas pocas
-// partes por millon de diferencia). Sin corregir eso, el colchon de audio se va
-// vaciando (o llenando) poco a poco hasta que hay que resincronizar de golpe: ese
-// salto es el corte que se oye, y es lo que hace que parezca que "se adelanta y se
-// atrasa". Aqui la deriva se corrige de forma continua, estirando o encogiendo cada
-// bloque como maximo un 0.1 % (1.7 centesimas de semitono: inaudible, y no altera el
-// tono para juzgar una mezcla). Asi casi nunca hace falta resincronizar de golpe.
-const UL_MAX_RATE_ADJ = 0.001; // 0.1 %
-
+// Programa cada bloque. Con el motor continuo (player-worklet.js) solo se le entrega el
+// audio; la deriva de reloj, los cortes de red y el colchón los maneja ese motor.
+// Si el navegador no tiene AudioWorklet se usa la ruta de respaldo de abajo.
 function schedule(L, R, sr, pos, playing) {
+  if (UL.engine === 'loading') {
+    UL.pending.push({ L, R, sr, pos, playing });
+    if (UL.pending.length > 100) UL.pending.shift();
+    return;
+  }
+  if (UL.engine === 'worklet') {
+    UL.node.port.postMessage({ t: 'push', L, R, sr, pos, playing }, [L.buffer, R.buffer]);
+    if (!UL.live) setLive(true);
+    return;
+  }
   const ctx = UL.ctx;
   const n = L.length;
   const buf = ctx.createBuffer(2, n, sr);
@@ -383,6 +418,8 @@ function schedule(L, R, sr, pos, playing) {
   // Resincronizar de golpe solo cuando no queda otra: el colchon se vacio de verdad
   // o se disparo (por ejemplo, la pestana estuvo dormida).
   if (!(buffered > 0.015) || buffered > tgt + 1.0) {
+    // Lo ya programado se corta antes de reprogramar: nunca suenan dos partes a la vez.
+    if (buffered > 0.015) { for (const s of UL.sources) { try { s.stop(); } catch (_) {} } UL.sources.clear(); }
     if (UL.live) {
       UL.resyncs++;
       UL.lastResyncAt = performance.now();
@@ -395,11 +432,9 @@ function schedule(L, R, sr, pos, playing) {
     UL.extra = Math.max(0, UL.extra - 0.0005); // red estable: devolver el extra de a poco
   }
 
-  // Correccion suave de la deriva.
-  const err = buffered - tgt;
-  const adj = Math.max(-UL_MAX_RATE_ADJ, Math.min(UL_MAX_RATE_ADJ, (err / Math.max(tgt, 0.08)) * UL_MAX_RATE_ADJ * 4));
-  const rate = 1 + adj;
-  const dur = (n / sr) / rate;
+  // En esta ruta de respaldo no se cambia la velocidad por bloque: en varios navegadores
+  // eso deja micro-huecos entre bloques (clics). La deriva la corrige el motor continuo.
+  const dur = n / sr;
 
   // En pausa (solo para este oyente): no se reproduce nada, pero se sigue la posición
   // del estudio para que el minuto y los comentarios sigan correctos. El estudio no se entera.
@@ -413,7 +448,6 @@ function schedule(L, R, sr, pos, playing) {
 
   const src = ctx.createBufferSource();
   src.buffer = buf;
-  try { src.playbackRate.value = rate; } catch (_) {}
   src.connect(UL.bus);
   src.start(UL.nextTime);
   UL.sources.add(src);
@@ -427,6 +461,11 @@ function schedule(L, R, sr, pos, playing) {
 }
 
 function currentPosition() {
+  if (UL.engine === 'worklet') {
+    const w = UL.wl;
+    if (!w || !UL.ctx || w.pos < 0) return { pos: -1, playing: false };
+    return { pos: w.pos + (w.playing && w.primed ? Math.max(0, UL.ctx.currentTime - w.time) : 0), playing: w.playing };
+  }
   if (!UL.ctx || !UL.timeline.length) return { pos: -1, playing: false };
   const now = UL.ctx.currentTime;
   let e = null;
@@ -626,6 +665,7 @@ for (const b of document.querySelectorAll('#latencySeg button')) {
     UL.target = parseFloat(b.dataset.l);
     UL.extra = 0; UL.resyncs = 0;
     UL.nextTime = 0; // re-sincroniza con el nuevo buffer
+    engineMsg({ t: 'target', target: UL.target, reset: true });
     store.set('ul_latency', b.dataset.l);
   });
 }
@@ -648,6 +688,7 @@ function setPaused(p) {
   if (p) { for (const s of UL.sources) { try { s.stop(); } catch (_) {} } UL.sources.clear(); }
   else if (UL.ctx) UL.ctx.resume();
   UL.nextTime = 0;
+  engineMsg({ t: 'pause', paused: p });
   const b = $('#pauseBtn');
   b.classList.toggle('paused', p);
   b.setAttribute('aria-label', p ? t('resume') : t('pause'));
@@ -809,7 +850,9 @@ function frame() {
   st.classList.toggle('playing', playing && !UL.paused);
 
   if (UL.ctx && doText) {
-    const buffer = Math.max(0, UL.nextTime - UL.ctx.currentTime);
+    const w = UL.engine === 'worklet' ? UL.wl : null;
+    if (w) { UL.resyncs = w.cuts + w.skips + w.drops; if (w.lastCutAt > 0) UL.lastResyncAt = UL.wlAt - (w.time - w.lastCutAt) * 1000; }
+    const buffer = w ? Math.max(0, w.buffered) : Math.max(0, UL.nextTime - UL.ctx.currentTime);
     const out = (UL.ctx.outputLatency || 0) + (UL.ctx.baseLatency || 0);
     const ms = Math.round((buffer + out + UL.rtt / 2) * 1000);
     // Si hubo cortes hace poco se muestra cuántos: sirve para saber si la red del
