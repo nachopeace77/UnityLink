@@ -47,12 +47,14 @@ const I18N = {
     chat_ph: 'Ej. sube un poco la voz en el coro', send: 'Enviar',
     q_vocal: 'Sube la voz aquí', q_bass: 'Más bajo aquí', q_verb: 'Menos reverb aquí', q_bright: 'Más brillo aquí', q_love: 'Me encanta esta parte',
     q_vocal_l: '+ Voz', q_bass_l: '+ Bajo', q_verb_l: '− Reverb', q_bright_l: '+ Brillo', q_love_l: 'Me encanta',
-    p_connecting: 'CONECTANDO', p_reconnecting: 'RECONECTANDO', p_waiting: 'EN ESPERA', p_live: 'EN VIVO', p_paused: 'EN PAUSA', p_nosignal: 'SIN SEÑAL',
+    p_connecting: 'CONECTANDO', p_reconnecting: 'RECONECTANDO', p_waiting: 'EN ESPERA', p_live: 'EN VIVO', p_paused: 'EN PAUSA', p_nosignal: 'SIN SEÑAL', p_closed: 'TERMINADA',
     o_waiting: 'Esperando a que el estudio salga en vivo…', o_reconnecting: 'Reconectando…', o_sync: 'Sincronizando audio…',
     o_paused: 'El estudio pausó la transmisión. Vuelve en un momento.', o_nosignal: 'Señal interrumpida. Esperando audio del estudio…',
     e_badpass: 'Contraseña incorrecta.', e_needpass: 'Esta sala tiene contraseña.', e_full: 'La sala está llena.',
     media_title: 'Sesión en vivo',
     ended_h1: 'La sesión ha terminado',
+    closed_h1: 'Esta sesión terminó',
+    closed_body: 'Este link ya no está activo. Pídele al estudio un link nuevo.',
     ended_body: 'Gracias por tu confianza en {studio} para hacer historia en la música.',
     ended_fallback: 'este estudio',
     ended_foot: 'Diseñado por Nacho Peace',
@@ -87,12 +89,14 @@ const I18N = {
     chat_ph: 'e.g. bring the vocal up a little in the chorus', send: 'Send',
     q_vocal: 'Vocal up here', q_bass: 'More bass here', q_verb: 'Less reverb here', q_bright: 'More brightness here', q_love: 'Love this part',
     q_vocal_l: '+ Vocal', q_bass_l: '+ Bass', q_verb_l: '− Reverb', q_bright_l: '+ Bright', q_love_l: 'Love it',
-    p_connecting: 'CONNECTING', p_reconnecting: 'RECONNECTING', p_waiting: 'WAITING', p_live: 'LIVE', p_paused: 'PAUSED', p_nosignal: 'NO SIGNAL',
+    p_connecting: 'CONNECTING', p_reconnecting: 'RECONNECTING', p_waiting: 'WAITING', p_live: 'LIVE', p_paused: 'PAUSED', p_nosignal: 'NO SIGNAL', p_closed: 'ENDED',
     o_waiting: 'Waiting for the studio to go live…', o_reconnecting: 'Reconnecting…', o_sync: 'Syncing audio…',
     o_paused: 'The studio paused the stream. Back in a moment.', o_nosignal: 'Signal interrupted. Waiting for studio audio…',
     e_badpass: 'Wrong password.', e_needpass: 'This room has a password.', e_full: 'The room is full.',
     media_title: 'Live session',
     ended_h1: 'The session has ended',
+    closed_h1: 'This session has ended',
+    closed_body: 'This link is no longer active. Ask the studio for a new link.',
     ended_body: 'Thank you for trusting {studio} to make music history.',
     ended_fallback: 'this studio',
     ended_foot: 'Designed by Nacho Peace',
@@ -515,8 +519,23 @@ function showEnded(studioName) {
   show('#ended');
 }
 
+// El link ya no sirve: el estudio terminó hace más de 10 minutos. Sin reconexión.
+function showClosed() {
+  UL.fatal = true;
+  try { UL.ws && UL.ws.close(); } catch (_) {}
+  stopTalk(true);
+  const h = $('#ended h1');
+  h.dataset.i18n = 'closed_h1'; h.textContent = t('closed_h1');
+  $('#endedBody').textContent = t('closed_body');
+  setPill('off', t('p_closed'));
+  show('#ended');
+}
+
 function handle(m) {
   switch (m.t) {
+    case 'closed':
+      showClosed();
+      break;
     case 'joined':
       $('#feed').innerHTML = '';
       (m.history || []).forEach(addMessage);

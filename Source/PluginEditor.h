@@ -113,10 +113,12 @@ private:
     {
         explicit Root (UnityLinkEditor& e) : owner (e) {}
         void paint (juce::Graphics& g) override { owner.paintRoot (g); }
+        void paintOverChildren (juce::Graphics& g) override { owner.paintToast (g); }
         UnityLinkEditor& owner;
     };
 
     void paintRoot (juce::Graphics&);
+    void paintToast (juce::Graphics&);
     void layout();
     void timerCallback() override;
     void sendComment();

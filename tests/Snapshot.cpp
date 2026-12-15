@@ -2,6 +2,7 @@
 // Uso: UnityLinkSnapshot salida.png [servidor] [segundos]
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include <functional>
 
 
 int main (int argc, char** argv)
@@ -17,8 +18,27 @@ int main (int argc, char** argv)
         proc->goLive();
     }
 
+    // UL_SNAPSHOT_TOAST=1: captura con el cartel de "COPIAR LINK" visible (sin conectarse).
+    const bool toast = juce::SystemStats::getEnvironmentVariable ("UL_SNAPSHOT_TOAST", {}).isNotEmpty();
+    if (toast)
+    {
+        proc->setLanguage ("es");
+        proc->settings.serverUrl = "wss://link.peaceaudiolabspro.com";
+        proc->settings.room = "K7Q2XM";
+    }
     p->prepareToPlay (48000.0, 512);
     std::unique_ptr<juce::AudioProcessorEditor> e (p->createEditor());
+    if (toast)
+    {
+        std::function<juce::Button* (juce::Component&)> find = [&] (juce::Component& c) -> juce::Button*
+        {
+            if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->getButtonText() == juce::String::fromUTF8 ("COPIAR LINK"))
+                return b;
+            for (auto* ch : c.getChildren()) if (auto* r = find (*ch)) return r;
+            return nullptr;
+        };
+        if (auto* b = find (*e)) b->triggerClick();
+    }
 
     const int secs = argc > 3 ? juce::String (argv[3]).getIntValue() : 0;
     const juce::String outName (argv[1]);

@@ -86,6 +86,7 @@ jobs:
         run: |
           mkdir -p dist
           build/UnityLinkSnapshot_artefacts/Release/UnityLinkSnapshot dist/UnityLink-interfaz.png || true
+          UL_SNAPSHOT_TOAST=1 build/UnityLinkSnapshot_artefacts/Release/UnityLinkSnapshot dist/UnityLink-cartel.png || true
 
       - name: Configurar Python
         if: runner.os != 'Linux'

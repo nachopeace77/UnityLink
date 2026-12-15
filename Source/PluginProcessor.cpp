@@ -31,11 +31,23 @@ UnityLinkProcessor::UnityLinkProcessor()
 
     settings.room = randomRoomCode();
     settings.roomKey = randomKey();
+    startTimer (300);
 }
 
 UnityLinkProcessor::~UnityLinkProcessor()
 {
+    stopTimer();
     engine.stop();
+}
+
+void UnityLinkProcessor::timerCallback()
+{
+    if (engine.consumeRoomClosed())
+    {
+        newRoom();                       // código nuevo y vuelve a transmitir
+        if (! engine.isActive()) goLive();
+        roomRenewed = true;
+    }
 }
 
 //==============================================================================
@@ -128,11 +140,13 @@ void UnityLinkProcessor::toggleLive()
 
 void UnityLinkProcessor::goLive()
 {
+    lastActiveMs = juce::Time::currentTimeMillis();
     engine.start (settings);
 }
 
 void UnityLinkProcessor::stopLive()
 {
+    if (engine.isActive()) lastActiveMs = juce::Time::currentTimeMillis();
     engine.stop();
 }
 
@@ -142,6 +156,7 @@ void UnityLinkProcessor::newRoom()
     if (live) engine.stop();
     settings.room = randomRoomCode();
     settings.roomKey = randomKey();
+    lastActiveMs = 0;
     engine.clearComments();
     if (live) goLive();
 }
@@ -222,6 +237,8 @@ void UnityLinkProcessor::getStateInformation (juce::MemoryBlock& dest)
     state.setProperty ("quality", settings.quality, nullptr);
     state.setProperty ("server", settings.serverUrl, nullptr);
     state.setProperty ("live", engine.isActive(), nullptr);
+    const juce::int64 lastActive = engine.isActive() ? juce::Time::currentTimeMillis() : lastActiveMs;
+    state.setProperty ("lastActive", juce::String (lastActive), nullptr);
 
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
@@ -238,6 +255,17 @@ void UnityLinkProcessor::setStateInformation (const void* data, int size)
     // Cada proyecto conserva su sala: el cliente siempre usa el mismo link.
     if (state.hasProperty ("room")) settings.room = state["room"].toString();
     if (state.hasProperty ("key"))  settings.roomKey = state["key"].toString();
+    lastActiveMs = state["lastActive"].toString().getLargeIntValue();
+
+    // Si esa sala terminó hace más de 10 minutos, su link ya no sirve: al abrir el
+    // proyecto se crea uno nuevo, sin tener que pulsar NUEVA SALA.
+    if (! engine.isActive() && lastActiveMs > 0
+        && juce::Time::currentTimeMillis() - lastActiveMs > roomCloseMs)
+    {
+        settings.room = randomRoomCode();
+        settings.roomKey = randomKey();
+        lastActiveMs = 0;
+    }
     settings.password = state["pass"].toString();
     settings.quality = juce::jlimit (0, unitylink::StreamEngine::numQualities - 1, (int) state.getProperty ("quality", 1));
     if (settings.serverUrl.isEmpty()) settings.serverUrl = state["server"].toString();

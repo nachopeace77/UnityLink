@@ -798,7 +798,11 @@ void UnityLinkEditor::paintRoot (juce::Graphics& g)
         drawSignature (g, x, row, size);
     }
 
-    // Toast
+}
+
+// El cartel se dibuja por encima de los botones (antes quedaba detrás).
+void UnityLinkEditor::paintToast (juce::Graphics& g)
+{
     if (toastFrames > 0 && toastText.isNotEmpty())
     {
         const float alpha = juce::jmin (1.0f, (float) toastFrames / 12.0f);
@@ -887,6 +891,9 @@ void UnityLinkEditor::timerCallback()
         commentsList.setComments (engine.getComments());
         changed = true;
     }
+
+    if (proc.consumeRoomRenewed())
+        showToast (T ("La sesión anterior terminó: se creó un link nuevo.", "The previous session ended: a new link was created."));
 
     if (toastFrames > 0)
     {
