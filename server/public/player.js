@@ -154,11 +154,19 @@ function roomFromUrl() {
   return (m ? m[1] : new URLSearchParams(location.search).get('r') || '').toUpperCase();
 }
 
-// Nombre guardado del cliente. "Cliente" era el genérico de antes: cuenta como sin nombre,
-// así se le pide su nombre real una sola vez.
-function savedName() {
+// Último nombre que escribió el cliente en este navegador ("Cliente" era el genérico de antes).
+function lastName() {
   const n = (store.get('ul_name') || '').trim();
   return n === 'Cliente' ? '' : n;
+}
+// El nombre se confirma una vez por link (cada sesión tiene su link): así nadie comenta
+// con un nombre viejo de otra sesión. La ventanita lo trae escrito para aceptar o corregir.
+function savedName() {
+  return store.get('ul_name_room') === UL.room ? lastName() : '';
+}
+function rememberName(nm) {
+  store.set('ul_name', nm);
+  store.set('ul_name_room', UL.room);
 }
 
 function boot() {
@@ -192,7 +200,7 @@ $('#joinForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   UL.name = $('#nameInput').value.trim();
   UL.pass = $('#passInput').value;
-  if (UL.name) store.set('ul_name', UL.name);
+  if (UL.name) rememberName(UL.name);
   $('#joinError').classList.add('hidden');
   enterPlayer();          // aquí sí hay gesto del usuario: el audio se desbloquea seguro
 });
@@ -676,7 +684,7 @@ $('#chatForm').addEventListener('submit', (e) => {
 // Antes de escribir el primer comentario se pide el nombre (una sola vez) en una ventanita.
 function askName() {
   $('#chatInput').blur();
-  $('#modalName').value = '';
+  $('#modalName').value = lastName();
   $('#nameModal').classList.remove('hidden');
   setTimeout(() => $('#modalName').focus(), 60);
 }
@@ -685,7 +693,7 @@ $('#nameForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const nm = $('#modalName').value.trim();
   if (!nm) { $('#modalName').focus(); return; }
-  UL.name = nm; store.set('ul_name', nm); $('#nameInput').value = nm;
+  UL.name = nm; rememberName(nm); $('#nameInput').value = nm;
   $('#nameModal').classList.add('hidden');
   setTimeout(() => $('#chatInput').focus(), 60);   // ya puede escribir con su nombre
 });
