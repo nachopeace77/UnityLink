@@ -342,7 +342,8 @@ function updatePlayNums() {
 function commentsHtml(list) {
   return list.map((c) => `
     <div class="cm${c.role === 'studio' ? ' studio' : ''}">
-      <button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>
+      ${c.role === 'studio' ? '' /* el estudio solo responde: sin minuto ni "--:--" */
+        : `<button class="t" type="button" data-pos="${c.pos ?? ''}">${c.pos != null ? fmt(c.pos) : '--:--'}</button>`}
       <div><div class="who">${esc(c.from)}</div><div class="txt">${esc(c.text)}</div></div>
       <button class="x" type="button" data-cdel="${c.id}" aria-label="${t('del')}">×</button></div>`).join('');
 }
