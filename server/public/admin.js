@@ -87,7 +87,15 @@ const ICON = {
   grip: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6" fill="currentColor"/><circle cx="9" cy="12" r="1.6" fill="currentColor"/><circle cx="9" cy="18" r="1.6" fill="currentColor"/><circle cx="15" cy="6" r="1.6" fill="currentColor"/><circle cx="15" cy="12" r="1.6" fill="currentColor"/><circle cx="15" cy="18" r="1.6" fill="currentColor"/></svg>',
 };
 
-function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden'); $(id).classList.remove('hidden'); window.scrollTo(0, 0); }
+function show(id) {
+  // Solo volvemos arriba si de verdad cambiamos de pantalla. Si ya estamos en
+  // ella (p.ej. al terminar de subir una canción se recarga el proyecto), no
+  // movemos el scroll: antes la página saltaba sola al inicio.
+  const yaVisible = !$(id).classList.contains('hidden');
+  for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden');
+  $(id).classList.remove('hidden');
+  if (!yaVisible) window.scrollTo(0, 0);
+}
 function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); }
 
 async function api(path, opts = {}) {
