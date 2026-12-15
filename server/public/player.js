@@ -8,6 +8,7 @@ const store = { get: (k) => { try { return localStorage.getItem(k); } catch (_) 
 const UL = {
   room: '', name: '', pass: '', ws: null, fatal: false,
   ctx: null, bus: null, gain: null, analyser: null, nextTime: 0, target: 0.18, volumeDb: 0, muted: false, paused: false, sources: new Set(),
+  extra: 0, resyncs: 0, lastResyncAt: 0,
   peakHold: -100, peakHoldUntil: 0,
   format: null, decoder: null, decoderKind: null, decoderLoading: null, metaQ: [],
   batch: { L: [], R: [], n: 0, sr: 48000, pos: -1, playing: false },
@@ -357,6 +358,15 @@ function flush() {
   b.L = []; b.R = []; b.n = 0;
 }
 
+// El reloj del estudio y el del telefono nunca corren exactamente igual (unas pocas
+// partes por millon de diferencia). Sin corregir eso, el colchon de audio se va
+// vaciando (o llenando) poco a poco hasta que hay que resincronizar de golpe: ese
+// salto es el corte que se oye, y es lo que hace que parezca que "se adelanta y se
+// atrasa". Aqui la deriva se corrige de forma continua, estirando o encogiendo cada
+// bloque como maximo un 0.1 % (1.7 centesimas de semitono: inaudible, y no altera el
+// tono para juzgar una mezcla). Asi casi nunca hace falta resincronizar de golpe.
+const UL_MAX_RATE_ADJ = 0.001; // 0.1 %
+
 function schedule(L, R, sr, pos, playing) {
   const ctx = UL.ctx;
   const n = L.length;
@@ -365,20 +375,45 @@ function schedule(L, R, sr, pos, playing) {
   buf.copyToChannel(R, 1);
 
   const now = ctx.currentTime;
-  if (UL.nextTime < now + 0.012 || UL.nextTime > now + UL.target + 0.4) UL.nextTime = now + UL.target;
+  // Colchon buscado = el que eligio el oyente + el extra que se agrega solo si la red
+  // de ese telefono viene cortando (se devuelve solo cuando vuelve a ir fina).
+  const tgt = UL.target + UL.extra;
+  let buffered = UL.nextTime - now;
+
+  // Resincronizar de golpe solo cuando no queda otra: el colchon se vacio de verdad
+  // o se disparo (por ejemplo, la pestana estuvo dormida).
+  if (!(buffered > 0.015) || buffered > tgt + 1.0) {
+    if (UL.live) {
+      UL.resyncs++;
+      UL.lastResyncAt = performance.now();
+      // Si se vacio, este telefono necesita mas colchon del que tiene.
+      if (buffered <= 0.015) UL.extra = Math.min(0.4, UL.extra + 0.06);
+    }
+    UL.nextTime = now + UL.target + UL.extra;
+    buffered = UL.target + UL.extra;
+  } else if (UL.extra > 0 && performance.now() - UL.lastResyncAt > 20000) {
+    UL.extra = Math.max(0, UL.extra - 0.0005); // red estable: devolver el extra de a poco
+  }
+
+  // Correccion suave de la deriva.
+  const err = buffered - tgt;
+  const adj = Math.max(-UL_MAX_RATE_ADJ, Math.min(UL_MAX_RATE_ADJ, (err / Math.max(tgt, 0.08)) * UL_MAX_RATE_ADJ * 4));
+  const rate = 1 + adj;
+  const dur = (n / sr) / rate;
 
   // En pausa (solo para este oyente): no se reproduce nada, pero se sigue la posición
   // del estudio para que el minuto y los comentarios sigan correctos. El estudio no se entera.
   if (UL.paused) {
     UL.timeline.push({ t: UL.nextTime, pos, playing });
     if (UL.timeline.length > 300) UL.timeline.splice(0, 100);
-    UL.nextTime += n / sr;
+    UL.nextTime += dur;
     if (!UL.live) setLive(true);
     return;
   }
 
   const src = ctx.createBufferSource();
   src.buffer = buf;
+  try { src.playbackRate.value = rate; } catch (_) {}
   src.connect(UL.bus);
   src.start(UL.nextTime);
   UL.sources.add(src);
@@ -386,7 +421,7 @@ function schedule(L, R, sr, pos, playing) {
 
   UL.timeline.push({ t: UL.nextTime, pos, playing });
   if (UL.timeline.length > 300) UL.timeline.splice(0, 100);
-  UL.nextTime += n / sr;
+  UL.nextTime += dur;
 
   if (!UL.live) setLive(true);
 }
@@ -589,6 +624,7 @@ for (const b of document.querySelectorAll('#latencySeg button')) {
     for (const o of document.querySelectorAll('#latencySeg button')) o.classList.remove('on');
     b.classList.add('on');
     UL.target = parseFloat(b.dataset.l);
+    UL.extra = 0; UL.resyncs = 0;
     UL.nextTime = 0; // re-sincroniza con el nuevo buffer
     store.set('ul_latency', b.dataset.l);
   });
@@ -776,7 +812,10 @@ function frame() {
     const buffer = Math.max(0, UL.nextTime - UL.ctx.currentTime);
     const out = (UL.ctx.outputLatency || 0) + (UL.ctx.baseLatency || 0);
     const ms = Math.round((buffer + out + UL.rtt / 2) * 1000);
-    $('#latencyLabel').textContent = UL.live ? `≈ ${ms} MS` : '— MS';
+    // Si hubo cortes hace poco se muestra cuántos: sirve para saber si la red del
+    // oyente viene mal sin tener que adivinar. Desaparece solo cuando deja de pasar.
+    const cuts = UL.resyncs && performance.now() - UL.lastResyncAt < 60000 ? ` · ⟳${UL.resyncs}` : '';
+    $('#latencyLabel').textContent = UL.live ? `≈ ${ms} MS${cuts}` : '— MS';
   }
 
   if (UL.live && performance.now() - UL.lastPacketAt > 2500) {
