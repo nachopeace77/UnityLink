@@ -206,6 +206,8 @@ function placeCommentsPanel() {
   const li = document.querySelector(`.trk[data-i="${S.idx}"]`);
   if (li) li.insertAdjacentElement('afterend', cmtsEl);
   cmtsEl.classList.remove('hidden');
+  stickCommentsBottom();
+  requestAnimationFrame(stickCommentsBottom);
 }
 
 function toggleComments(i) {
@@ -418,6 +420,7 @@ document.addEventListener('keydown', (e) => {
 
 // Comentarios
 let cmtsForTrack = null;
+let cmtStick = true;
 async function loadComments() {
   const tr = S.album.tracks[S.idx];
   if (!tr) return;
@@ -425,7 +428,7 @@ async function loadComments() {
   // Si cambiamos de canción, sí arrancamos de cero (los comentarios viejos
   // no son de esta canción). Si es solo el refresco automático sobre la
   // misma canción, no borramos nada: eso es lo que causaba el parpadeo.
-  if (cmtsForTrack !== trackId) { S.comments = []; cmtsForTrack = trackId; renderComments(); }
+  if (cmtsForTrack !== trackId) { S.comments = []; cmtsForTrack = trackId; cmtStick = true; renderComments(); }
   try {
     const r = await fetch(`/api/p/${token}/comments/${trackId}`);
     // Ojo: entre que pedimos esto y que responde el servidor, el refresco
@@ -454,7 +457,11 @@ function renderComments() {
   const list = $('#cmtList');
   // Si estabas leyendo mensajes viejos (scrolleado hacia arriba), no te
   // movemos de ahí; solo saltamos al final si ya estabas al final.
-  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
+  // Ojo: no lo calculamos mirando la lista en este momento, porque si el panel
+  // está cerrado/oculto o se acaba de mover de lugar, scrollTop vale 0 y creíamos
+  // que estabas arriba (por eso al llegar un mensaje saltaba al primero).
+  // Usamos una bandera que solo cambia cuando la persona scrollea de verdad.
+  const atBottom = cmtStick;
   const prevScroll = list.scrollTop;
   list.innerHTML = S.comments.map((c) => `
     <div class="cm${c.role === 'studio' ? ' studio' : ''}">
@@ -463,8 +470,20 @@ function renderComments() {
       <div><div class="who">${esc(c.role === 'studio' ? t('studio') : c.from)}</div><div class="txt">${esc(c.text)}</div></div>
     </div>`).join('');
   list.scrollTop = atBottom ? list.scrollHeight : prevScroll;
+  if (atBottom) requestAnimationFrame(stickCommentsBottom);
   renderPins();
 }
+// Mientras la persona no suba a leer mensajes viejos, la conversación se queda
+// pegada al último mensaje (como cualquier chat).
+function stickCommentsBottom() {
+  const l = $('#cmtList');
+  if (cmtStick && l.clientHeight > 0) l.scrollTop = l.scrollHeight;
+}
+$('#cmtList').addEventListener('scroll', () => {
+  const l = $('#cmtList');
+  if (l.clientHeight === 0) return; // oculto: el scroll no significa nada
+  cmtStick = l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+});
 $('#cmtList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pos]');
   if (b && b.dataset.pos !== '') { audio.currentTime = Number(b.dataset.pos); audio.play().catch(() => {}); }
@@ -485,6 +504,7 @@ $('#cmtForm').addEventListener('submit', async (e) => {
       body: JSON.stringify({ text, name, pos: audio.currentTime || 0 }) });
     if (!r.ok) throw new Error();
     S.comments.push(await r.json());
+    cmtStick = true;
     renderComments();
     f.elements.text.value = '';
     toast(t('sent'));
