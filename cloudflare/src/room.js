@@ -243,7 +243,12 @@ export class Room extends DurableObject {
     a.chats = (a.chats || []).filter((t) => now - t < 10000);
     if (a.chats.length >= 10) return;
     a.chats.push(now);
+    // El cliente pone su nombre una sola vez (al empezar a escribir) y viaja con el comentario.
+    const newName = !isHost && clean(msg.name, 40);
+    const renamed = newName && newName !== a.name;
+    if (renamed) a.name = newName;
     this.setAtt(ws, a);
+    if (renamed) { this.invalidate(); this.listenerUpdate(); }
 
     const text = clean(msg.text, 500);
     if (!text) return;

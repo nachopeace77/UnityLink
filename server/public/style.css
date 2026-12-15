@@ -178,6 +178,14 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .nameRow.hidden { display: none; }
 .nameRow label { white-space: nowrap; color: var(--dim); font-size: 12.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
 .nameRow input { flex: 1; min-width: 0; }
+.modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: rgba(5, 8, 14, .72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.modal.hidden { display: none; }
+.modalCard { width: 100%; max-width: 420px; padding: 28px 24px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+.modalCard h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.modalCard p { margin: 0; color: var(--dim); font-size: 15px; line-height: 1.45; }
+.modalCard input { width: 100%; text-align: center; }
+.modalCard .btn { width: 100%; padding: 16px; }
 .chat { display: flex; gap: 8px; align-items: center; }
 .chat input { flex: 1; min-width: 0; }
 .stamp { flex: none; font-weight: 600; font-size: 13px; color: var(--mint); background: rgba(46,242,201,.14); border-radius: 9px;

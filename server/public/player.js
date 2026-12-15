@@ -29,6 +29,9 @@ const I18N = {
     your_name: 'Tu nombre', name_ph: 'Ej. Ana', password: 'Contraseña', pass_ph: 'La que te dio el estudio',
     listen_live: 'Escuchar en vivo', tap_listen: 'Toca para escuchar', tap_hint: 'Tu navegador pide un toque para activar el sonido',
     name_needed: 'Escribe tu nombre para que el estudio sepa quién comenta',
+    nm_title: '¿Cómo te llamas?',
+    nm_body: 'Tu nombre aparece en cada comentario para que el estudio sepa quién escribe.',
+    nm_ok: 'Aceptar',
     join_hint: 'Usa audífonos o monitores para escuchar los detalles. Funciona en iPhone, Android, tablet y computadora.',
     live_from: 'EN VIVO DESDE', listening: 'ESCUCHANDO', studio: 'Estudio',
     volume: 'Volumen', level: 'Nivel recibido', latency: 'Latencia', lat_low: 'Baja', lat_normal: 'Normal', lat_stable: 'Estable',
@@ -71,6 +74,9 @@ const I18N = {
     your_name: 'Your name', name_ph: 'e.g. Anna', password: 'Password', pass_ph: 'The one the studio gave you',
     listen_live: 'Listen live', tap_listen: 'Tap to listen', tap_hint: 'Your browser needs one tap to turn on the sound',
     name_needed: 'Type your name so the studio knows who is commenting',
+    nm_title: "What's your name?",
+    nm_body: 'Your name appears on every comment so the studio knows who is writing.',
+    nm_ok: 'OK',
     join_hint: 'Use headphones or monitors to hear the details. Works on iPhone, Android, tablet and computer.',
     live_from: 'LIVE FROM', listening: 'LISTENING', studio: 'Studio',
     volume: 'Volume', level: 'Incoming level', latency: 'Latency', lat_low: 'Low', lat_normal: 'Normal', lat_stable: 'Stable',
@@ -148,16 +154,22 @@ function roomFromUrl() {
   return (m ? m[1] : new URLSearchParams(location.search).get('r') || '').toUpperCase();
 }
 
+// Nombre guardado del cliente. "Cliente" era el genérico de antes: cuenta como sin nombre,
+// así se le pide su nombre real una sola vez.
+function savedName() {
+  const n = (store.get('ul_name') || '').trim();
+  return n === 'Cliente' ? '' : n;
+}
+
 function boot() {
   UL.room = roomFromUrl();
   if (!UL.room) { show('#home'); return; }
   $('#joinRoom').textContent = UL.room.replace(/^(.{3})(.+)$/, '$1 $2');
-  $('#nameInput').value = store.get('ul_name') || '';
+  $('#nameInput').value = savedName();
   // Entra directo al reproductor y empieza a sonar apenas se abre el link.
   // El nombre se pide recién cuando el cliente quiere comentar (o si la sala tiene contraseña).
-  UL.name = store.get('ul_name') || '';
+  UL.name = savedName();
   UL.pass = '';
-  $('#nameRow').classList.toggle('hidden', !!UL.name);
   enterPlayer();
 }
 
@@ -178,10 +190,9 @@ $('#codeForm').addEventListener('submit', (e) => {
 
 $('#joinForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  UL.name = $('#nameInput').value.trim() || 'Cliente';
+  UL.name = $('#nameInput').value.trim();
   UL.pass = $('#passInput').value;
-  store.set('ul_name', UL.name);
-  $('#nameRow').classList.add('hidden');
+  if (UL.name) store.set('ul_name', UL.name);
   $('#joinError').classList.add('hidden');
   enterPlayer();          // aquí sí hay gesto del usuario: el audio se desbloquea seguro
 });
@@ -656,21 +667,27 @@ $('#chatForm').addEventListener('submit', (e) => {
   const text = $('#chatInput').value.trim();
   if (!text || !UL.ws || UL.ws.readyState !== 1) return;
   const { pos } = currentPosition();
-  const msg = { t: 'chat', text, pos: pos >= 0 ? pos : undefined };
-  if (!UL.name) {
-    // Primer comentario: se pide el nombre una sola vez, se guarda y se vuelve a entrar
-    // a la sala con ese nombre (sin cortar el audio de forma notable).
-    const nm = $('#chatName').value.trim();
-    if (!nm) { toast(t('name_needed')); $('#chatName').focus(); return; }
-    UL.name = nm; store.set('ul_name', nm); $('#nameInput').value = nm;
-    $('#nameRow').classList.add('hidden');
-    UL.pendingChat = msg; UL.rejoin = true;
-    $('#chatInput').value = '';
-    try { UL.ws.close(); } catch (_) {}
-    return;
-  }
+  if (!UL.name) { askName(); return; }
+  const msg = { t: 'chat', text, name: UL.name, pos: pos >= 0 ? pos : undefined };
   UL.ws.send(JSON.stringify(msg));
   $('#chatInput').value = '';
+});
+
+// Antes de escribir el primer comentario se pide el nombre (una sola vez) en una ventanita.
+function askName() {
+  $('#chatInput').blur();
+  $('#modalName').value = '';
+  $('#nameModal').classList.remove('hidden');
+  setTimeout(() => $('#modalName').focus(), 60);
+}
+$('#chatInput').addEventListener('focus', () => { if (!UL.name) askName(); });
+$('#nameForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const nm = $('#modalName').value.trim();
+  if (!nm) { $('#modalName').focus(); return; }
+  UL.name = nm; store.set('ul_name', nm); $('#nameInput').value = nm;
+  $('#nameModal').classList.add('hidden');
+  setTimeout(() => $('#chatInput').focus(), 60);   // ya puede escribir con su nombre
 });
 
 for (const b of document.querySelectorAll('.quick button')) {

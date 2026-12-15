@@ -172,6 +172,14 @@
 
 <footer class="foot"><span>UnityLink</span><span class="sep">·</span><a href="https://www.peaceaudiolabs.com" target="_blank" rel="noopener">Peace Audio Labs</a><span class="sep">·</span><span>Designed by <a href="https://www.nachopeace.com" target="_blank" rel="noopener">Nacho Peace</a></span><span class="sep">·</span><span>© <span id="year"></span></span></footer>
 
+<div id="nameModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nmTitle">
+  <form id="nameForm" class="modalCard card">
+    <h2 id="nmTitle" data-i18n="nm_title">¿Cómo te llamas?</h2>
+    <p data-i18n="nm_body">Tu nombre aparece en cada comentario para que el estudio sepa quién escribe.</p>
+    <input id="modalName" maxlength="40" autocomplete="name" enterkeyhint="done" placeholder="Ej. Ana" data-i18n-ph="name_ph">
+    <button class="btn primary" type="submit" data-i18n="nm_ok">Aceptar</button>
+  </form>
+</div>
 <script src="/player.js" type="module"></script>
 </body>
 </html>
