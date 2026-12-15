@@ -123,7 +123,25 @@ jobs:
             codesign --force --deep --sign - "$b"
           done
           mkdir -p dist/component
-          pkgbuild --root dist/pkgroot --identifier com.peaceaudiolabs.unitylink --version "${UNITYLINK_VERSION}" --install-location / dist/component/UnityLink-component.pkg
+          # JUCE usa el mismo identificador de bundle para VST3, AU y Standalone. Si el paquete los
+          # deja "reubicables", el Instalador intenta mover UnityLink.vst3 junto a UnityLink.app y falla
+          # (NSCocoaErrorDomain 516). Se desactiva la reubicacion para que cada uno quede en su carpeta.
+          pkgbuild --analyze --root dist/pkgroot dist/component/components.plist
+          i=0
+          while /usr/libexec/PlistBuddy -c "Print :$i:RootRelativeBundlePath" dist/component/components.plist >/dev/null 2>&1; do
+            /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" dist/component/components.plist
+            /usr/libexec/PlistBuddy -c "Set :$i:BundleIsVersionChecked false" dist/component/components.plist
+            /usr/libexec/PlistBuddy -c "Set :$i:BundleOverwriteAction upgrade" dist/component/components.plist || \
+              /usr/libexec/PlistBuddy -c "Add :$i:BundleOverwriteAction string upgrade" dist/component/components.plist
+            i=$((i+1))
+          done
+          echo "Bundles marcados como no reubicables: $i"
+          test "$i" -ge 3
+          pkgbuild --root dist/pkgroot --component-plist dist/component/components.plist --identifier com.peaceaudiolabs.unitylink --version "${UNITYLINK_VERSION}" --install-location / dist/component/UnityLink-component.pkg
+          rm -f dist/component/components.plist
+          pkgutil --expand dist/component/UnityLink-component.pkg dist/component/expanded
+          if grep -q 'relocatable="true"' dist/component/expanded/PackageInfo; then echo "ERROR: quedan bundles reubicables"; cat dist/component/expanded/PackageInfo; exit 1; fi
+          rm -rf dist/component/expanded
           productbuild --distribution installer/mac/Distribution.xml --package-path dist/component --resources installer/mac/resources dist/UnityLink-macOS-Installer.pkg || cp dist/component/UnityLink-component.pkg dist/UnityLink-macOS-Installer.pkg
           (cd dist/pkgroot/Library/Audio/Plug-Ins && ditto -c -k --keepParent VST3/UnityLink.vst3 ../../../../UnityLink-macOS-VST3.zip && ditto -c -k --keepParent Components/UnityLink.component ../../../../UnityLink-macOS-AU.zip)
           rm -rf dist/pkgroot
