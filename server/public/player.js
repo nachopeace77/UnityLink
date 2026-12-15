@@ -159,10 +159,14 @@ function lastName() {
   const n = (store.get('ul_name') || '').trim();
   return n === 'Cliente' ? '' : n;
 }
-// El nombre se confirma una vez por link (cada sesión tiene su link): así nadie comenta
-// con un nombre viejo de otra sesión. La ventanita lo trae escrito para aceptar o corregir.
+// El nombre se pide una vez por link (cada sesión tiene su link): así nadie comenta
+// con un nombre viejo de otra sesión. Cuando la sesión termina, se borra.
 function savedName() {
   return store.get('ul_name_room') === UL.room ? lastName() : '';
+}
+function forgetName() {
+  try { localStorage.removeItem('ul_name'); localStorage.removeItem('ul_name_room'); } catch (_) {}
+  UL.name = '';
 }
 function rememberName(nm) {
   store.set('ul_name', nm);
@@ -546,6 +550,7 @@ function showClosed() {
   const h = $('#ended h1');
   h.dataset.i18n = 'closed_h1'; h.textContent = t('closed_h1');
   $('#endedBody').textContent = t('closed_body');
+  forgetName();
   setPill('off', t('p_closed'));
   show('#ended');
 }
@@ -684,7 +689,7 @@ $('#chatForm').addEventListener('submit', (e) => {
 // Antes de escribir el primer comentario se pide el nombre (una sola vez) en una ventanita.
 function askName() {
   $('#chatInput').blur();
-  $('#modalName').value = lastName();
+  $('#modalName').value = '';
   $('#nameModal').classList.remove('hidden');
   setTimeout(() => $('#modalName').focus(), 60);
 }
