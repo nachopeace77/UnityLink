@@ -24,7 +24,8 @@ const I18N = {
     room_code: 'Código de sala', enter: 'Entrar', room: 'SALA',
     join_h1a: 'Estás invitado a escuchar', join_h1b: 'la sesión en vivo.',
     your_name: 'Tu nombre', name_ph: 'Ej. Ana', password: 'Contraseña', pass_ph: 'La que te dio el estudio',
-    listen_live: 'Escuchar en vivo',
+    listen_live: 'Escuchar en vivo', tap_listen: 'Toca para escuchar', tap_hint: 'Tu navegador pide un toque para activar el sonido',
+    name_needed: 'Escribe tu nombre para que el estudio sepa quién comenta',
     join_hint: 'Usa audífonos o monitores para escuchar los detalles. Funciona en iPhone, Android, tablet y computadora.',
     live_from: 'EN VIVO DESDE', listening: 'ESCUCHANDO', studio: 'Estudio',
     volume: 'Volumen', level: 'Nivel recibido', latency: 'Latencia', lat_low: 'Baja', lat_normal: 'Normal', lat_stable: 'Estable',
@@ -63,7 +64,8 @@ const I18N = {
     room_code: 'Room code', enter: 'Enter', room: 'ROOM',
     join_h1a: 'You are invited to hear', join_h1b: 'the session live.',
     your_name: 'Your name', name_ph: 'e.g. Anna', password: 'Password', pass_ph: 'The one the studio gave you',
-    listen_live: 'Listen live',
+    listen_live: 'Listen live', tap_listen: 'Tap to listen', tap_hint: 'Your browser needs one tap to turn on the sound',
+    name_needed: 'Type your name so the studio knows who is commenting',
     join_hint: 'Use headphones or monitors to hear the details. Works on iPhone, Android, tablet and computer.',
     live_from: 'LIVE FROM', listening: 'LISTENING', studio: 'Studio',
     volume: 'Volume', level: 'Incoming level', latency: 'Latency', lat_low: 'Low', lat_normal: 'Normal', lat_stable: 'Stable',
@@ -144,7 +146,21 @@ function boot() {
   if (!UL.room) { show('#home'); return; }
   $('#joinRoom').textContent = UL.room.replace(/^(.{3})(.+)$/, '$1 $2');
   $('#nameInput').value = store.get('ul_name') || '';
-  show('#join');
+  // Entra directo al reproductor y empieza a sonar apenas se abre el link.
+  // El nombre se pide recién cuando el cliente quiere comentar (o si la sala tiene contraseña).
+  UL.name = store.get('ul_name') || '';
+  UL.pass = '';
+  $('#nameRow').classList.toggle('hidden', !!UL.name);
+  enterPlayer();
+}
+
+function enterPlayer() {
+  startAudio();
+  show('#player');
+  setPill('wait', t('p_connecting'));
+  ensureOpus();
+  UL.fatal = false;
+  connect();
 }
 
 $('#codeForm').addEventListener('submit', (e) => {
@@ -158,13 +174,9 @@ $('#joinForm').addEventListener('submit', async (e) => {
   UL.name = $('#nameInput').value.trim() || 'Cliente';
   UL.pass = $('#passInput').value;
   store.set('ul_name', UL.name);
+  $('#nameRow').classList.add('hidden');
   $('#joinError').classList.add('hidden');
-  startAudio();           // debe ocurrir dentro del gesto del usuario (iOS / Chrome)
-  show('#player');
-  setPill('wait', t('p_connecting'));
-  ensureOpus();
-  UL.fatal = false;
-  connect();
+  enterPlayer();          // aquí sí hay gesto del usuario: el audio se desbloquea seguro
 });
 
 // ------------------------------------------------------------------ Audio
@@ -198,13 +210,34 @@ function startAudio() {
   const s = UL.ctx.createBufferSource(); s.buffer = b; s.connect(UL.ctx.destination); s.start(0);
   UL.ctx.resume();
   requestWakeLock();
+  // Reproducción automática: si el navegador bloquea el sonido sin un toque (iPhone/iPad
+  // siempre, a veces Chrome/Edge/Firefox la primera vez), se muestra "Toca para escuchar"
+  // y CUALQUIER toque o tecla en la página lo activa.
+  // Se espera un momento: algunos navegadores arrancan 'suspended' y pasan a 'running' solos.
+  UL.ctx.onstatechange = updateTapToPlay;
+  setTimeout(updateTapToPlay, 1500);
 }
+
+function updateTapToPlay() {
+  const blocked = !!UL.ctx && UL.ctx.state !== 'running' && document.visibilityState === 'visible';
+  $('#tapToPlay').classList.toggle('hidden', !blocked);
+}
+function unlockAudio() {
+  if (!UL.ctx || UL.ctx.state === 'running') return;
+  try {
+    const b = UL.ctx.createBuffer(1, 1, UL.ctx.sampleRate);
+    const s = UL.ctx.createBufferSource(); s.buffer = b; s.connect(UL.ctx.destination); s.start(0);
+  } catch (_) {}
+  UL.ctx.resume().then(updateTapToPlay, updateTapToPlay);
+  requestWakeLock();
+}
+for (const ev of ['pointerdown', 'touchend', 'keydown', 'click']) document.addEventListener(ev, unlockAudio, { capture: true, passive: true });
 
 async function requestWakeLock() {
   try { if ('wakeLock' in navigator) UL.wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && UL.ctx) { UL.ctx.resume(); requestWakeLock(); }
+  if (document.visibilityState === 'visible' && UL.ctx) { UL.ctx.resume().then(updateTapToPlay, updateTapToPlay); requestWakeLock(); }
 });
 
 function ensureOpus() {
@@ -390,6 +423,7 @@ function connect() {
     clearInterval(pingTimer);
     stopTalk(true);
     if (UL.fatal) return;
+    if (UL.rejoin) { UL.rejoin = false; connect(); return; }   // cambio de nombre: volver a entrar ya
     setLive(false, t('o_reconnecting'));
     setPill('wait', t('p_reconnecting'));
     setTimeout(connect, 1500);
@@ -413,6 +447,7 @@ function handle(m) {
       $('#feed').innerHTML = '';
       (m.history || []).forEach(addMessage);
       setStudio(m.name);
+      if (UL.pendingChat && UL.ws && UL.ws.readyState === 1) { UL.ws.send(JSON.stringify(UL.pendingChat)); UL.pendingChat = null; }
       if (!m.live) { setLive(false, t('o_waiting')); setPill('wait', t('p_waiting')); }
       setTimeout(() => window.dispatchEvent(new Event('ul:joined')), 3000);
       break;
@@ -528,7 +563,20 @@ $('#chatForm').addEventListener('submit', (e) => {
   const text = $('#chatInput').value.trim();
   if (!text || !UL.ws || UL.ws.readyState !== 1) return;
   const { pos } = currentPosition();
-  UL.ws.send(JSON.stringify({ t: 'chat', text, pos: pos >= 0 ? pos : undefined }));
+  const msg = { t: 'chat', text, pos: pos >= 0 ? pos : undefined };
+  if (!UL.name) {
+    // Primer comentario: se pide el nombre una sola vez, se guarda y se vuelve a entrar
+    // a la sala con ese nombre (sin cortar el audio de forma notable).
+    const nm = $('#chatName').value.trim();
+    if (!nm) { toast(t('name_needed')); $('#chatName').focus(); return; }
+    UL.name = nm; store.set('ul_name', nm); $('#nameInput').value = nm;
+    $('#nameRow').classList.add('hidden');
+    UL.pendingChat = msg; UL.rejoin = true;
+    $('#chatInput').value = '';
+    try { UL.ws.close(); } catch (_) {}
+    return;
+  }
+  UL.ws.send(JSON.stringify(msg));
   $('#chatInput').value = '';
 });
 
