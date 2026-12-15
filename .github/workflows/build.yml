@@ -127,12 +127,15 @@ jobs:
           # deja "reubicables", el Instalador intenta mover UnityLink.vst3 junto a UnityLink.app y falla
           # (NSCocoaErrorDomain 516). Se desactiva la reubicacion para que cada uno quede en su carpeta.
           pkgbuild --analyze --root dist/pkgroot dist/component/components.plist
+          cat dist/component/components.plist
+          PL=dist/component/components.plist
+          # Set si la clave existe; si no, Add (pkgbuild no siempre escribe todas las claves)
+          pset() { /usr/libexec/PlistBuddy -c "Set :$1:$2 $3" "$PL" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :$1:$2 $4 $3" "$PL"; }
           i=0
-          while /usr/libexec/PlistBuddy -c "Print :$i:RootRelativeBundlePath" dist/component/components.plist >/dev/null 2>&1; do
-            /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" dist/component/components.plist
-            /usr/libexec/PlistBuddy -c "Set :$i:BundleIsVersionChecked false" dist/component/components.plist
-            /usr/libexec/PlistBuddy -c "Set :$i:BundleOverwriteAction upgrade" dist/component/components.plist || \
-              /usr/libexec/PlistBuddy -c "Add :$i:BundleOverwriteAction string upgrade" dist/component/components.plist
+          while /usr/libexec/PlistBuddy -c "Print :$i:RootRelativeBundlePath" "$PL" >/dev/null 2>&1; do
+            pset $i BundleIsRelocatable false bool
+            pset $i BundleIsVersionChecked false bool
+            pset $i BundleOverwriteAction upgrade string
             i=$((i+1))
           done
           echo "Bundles marcados como no reubicables: $i"
