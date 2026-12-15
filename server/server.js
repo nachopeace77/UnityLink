@@ -273,6 +273,11 @@ function onChat(ws, msg) {
   ws.chatTimes = ws.chatTimes.filter((t) => now - t < 10000);
   if (ws.chatTimes.length >= 10) return;
   ws.chatTimes.push(now);
+  // El cliente pone su nombre una sola vez (al empezar a escribir) y viaja con el comentario.
+  if (ws.role === 'listener') {
+    const nm = clean(msg.name, 40);
+    if (nm && nm !== ws.name) { ws.name = nm; listenerUpdate(room); }
+  }
 
   const text = clean(msg.text, 500);
   if (!text) return;
