@@ -708,7 +708,24 @@ drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); queue([...e.dataTransfer.files]); });
 
 let chain = Promise.resolve();
-function queue(files) { for (const f of files) chain = chain.then(() => upload(f, S.p.id)).catch(() => {}); }
+// A veces el sistema operativo (o el navegador) entrega el mismo archivo
+// repetido dentro de un mismo arrastre/selección, o el evento se dispara
+// dos veces para una sola acción: sin este freno, esa repetición subía la
+// misma canción dos veces. Antes de encolar, descartamos un archivo si ya
+// se está subiendo o se subió hace menos de 20s otro con el mismo nombre,
+// tamaño y fecha de modificación (identifica al archivo, no solo el nombre).
+const recentlyQueued = new Map(); // clave -> momento en que se encoló
+function fileKey(f) { return `${f.name}|${f.size}|${f.lastModified}`; }
+function queue(files) {
+  const now = Date.now();
+  for (const [k, ts] of recentlyQueued) if (now - ts > 20000) recentlyQueued.delete(k);
+  for (const f of files) {
+    const k = fileKey(f);
+    if (recentlyQueued.has(k)) continue;
+    recentlyQueued.set(k, now);
+    chain = chain.then(() => upload(f, S.p.id)).catch(() => {});
+  }
+}
 
 function probeDuration(file) {
   return new Promise((res) => {
