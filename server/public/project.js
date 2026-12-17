@@ -9,7 +9,6 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const I18N = {
   es: {
     nf_a: 'Este link', nf_b: 'no está disponible.', nf_lead: 'Puede que el estudio haya cambiado o borrado el proyecto. Pídele un link nuevo a tu ingeniero.',
-    designed_by_label: 'DISEÑADO POR',
     private: 'PROYECTO PRIVADO', play_all: 'Reproducir', songs: 'canciones', song: 'canción',
     notes_title: 'COMENTARIOS PARA EL ESTUDIO', notes_on: 'Sobre', notes_sub: 'cada comentario queda marcado en el minuto exacto.',
     chat_ph: 'Ej. sube un poco la voz en el coro', name_ph: 'Tu nombre', send: 'Enviar', studio: 'Estudio',
@@ -27,7 +26,6 @@ const I18N = {
   },
   en: {
     nf_a: 'This link', nf_b: 'is not available.', nf_lead: 'The studio may have changed or removed the project. Ask your engineer for a new link.',
-    designed_by_label: 'DESIGNED BY',
     private: 'PRIVATE PROJECT', play_all: 'Play', songs: 'songs', song: 'song',
     notes_title: 'NOTES FOR THE STUDIO', notes_on: 'On', notes_sub: 'every comment is stamped with the exact time.',
     chat_ph: 'e.g. bring the vocal up a little in the chorus', name_ph: 'Your name', send: 'Send', studio: 'Studio',

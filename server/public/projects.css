@@ -287,7 +287,10 @@ main.wide { max-width: 1080px; }
   .bar { width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 14px; }
   .barTrack { display: none; }
   .ctl { width: 100%; justify-content: center; }
-  #project, #album { padding-bottom: 150px; }
+  #project { padding-bottom: 150px; }
+  /* En celular, mas espacio libre entre la ultima cancion y el reproductor
+     fijo de abajo (antes se sentia todo muy amontonado). */
+  #album { padding-bottom: 230px; }
   .edit { grid-template-columns: 1fr; }
   .edit .coverPick { max-width: 240px; }
   .atrk { grid-template-columns: 48px 1fr; }
