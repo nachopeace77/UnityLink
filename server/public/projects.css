@@ -69,13 +69,31 @@ main.wide { max-width: 1080px; }
    tapa portada + título, controles, forma de onda y volumen en una sola fila;
    nunca tapa el texto porque las pantallas que lo usan reservan espacio abajo,
    ver #project/#album) */
+/* En la pagina de clientes el reproductor arranca oculto (clase .hidden en el
+   html) y recien aparece cuando se le da play a una cancion (ver project.js).
+   Mientras esta visible, queda anclado mas arriba para dejar lugar, abajo de
+   todo, a la franja fija del pie de pagina (.footFixed) que nunca tapa. */
 .bar { position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 5;
   width: calc(100% - 2 * clamp(16px, 4vw, 40px)); max-width: 1000px; margin: 0 auto;
   padding: 10px 16px; border-radius: var(--r);
   background: linear-gradient(180deg, rgba(20,26,38,.97), rgba(12,16,25,.97));
   box-shadow: 0 20px 50px -14px rgba(0,0,0,.65);
   display: flex; align-items: center; gap: 14px; }
-#project, #album { padding-bottom: 116px; }
+/* Solo en la pagina de clientes (el reproductor ahi tiene la clase extra
+   .withFoot) el reproductor se acomoda mas arriba para dejar lugar, abajo de
+   todo, a la franja fija del pie de pagina (.footFixed). En el panel de
+   administrador el reproductor sigue igual que antes. */
+.bar.withFoot { bottom: calc(50px + env(safe-area-inset-bottom)); }
+#project { padding-bottom: 116px; }
+#album { padding-bottom: 166px; }
+/* Franja fija del pie de pagina en la pagina de clientes (UnityLink Studio /
+   Peace Audio Labs / nachopeace.com): queda siempre pegada abajo del todo
+   (se vea o no el reproductor), asi que esta siempre a la vista sin tener
+   que llegar al final de la pagina. */
+.footFixed { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4;
+  background: rgba(7,9,15,.92); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  border-top: 1px solid rgba(255,255,255,.06);
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom)) !important; font-size: 10.5px !important; }
 .barTrack { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 190px; }
 /* Panel de admin: la onda va envuelta en .seekWrap (título+tiempos arriba, onda abajo);
    necesita flex:1 para estirarse igual que .seek lo hace en el panel de cliente */

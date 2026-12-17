@@ -369,6 +369,10 @@ setupVolume(audio, { label: t('volume'), muteLabel: t('mute') });
 
 audio.addEventListener('play', setPlayIcon);
 audio.addEventListener('pause', setPlayIcon);
+// El reproductor de abajo arranca oculto: recién aparece cuando el cliente le
+// da play a una cancion, y a partir de ahi queda fijo (no se vuelve a ocultar
+// solo porque se puso en pausa).
+audio.addEventListener('play', () => $('.bar')?.classList.remove('hidden'), { once: true });
 audio.addEventListener('ended', () => { if (AUTO && S.idx < S.album.tracks.length - 1) select(S.idx + 1, true); else setPlayIcon(); });
 // ------------------------------------------------------------ reproducción continua
 // Apagada por defecto: al terminar una canción se detiene. Con el botón 🔁
