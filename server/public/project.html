@@ -13,22 +13,29 @@
 <title>UnityLink · Peace Audio Labs</title>
 <link rel="manifest" id="manifestLink" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon-152.png">
+<link rel="apple-touch-icon" sizes="167x167" href="/apple-touch-icon-167.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Allura&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=20261214u">
-<link rel="stylesheet" href="/projects.css?v=20261214u">
+<link rel="stylesheet" href="/style.css?v=20261214w">
+<link rel="stylesheet" href="/projects.css?v=20261214w">
 </head>
 <body>
 <div class="bg"><div class="glow g1"></div><div class="glow g2"></div><div class="grain"></div></div>
 
 <header class="top">
-  <span class="brand" aria-label="UnityLink">
-    <svg class="wave" viewBox="0 0 120 64" aria-hidden="true"><defs><linearGradient id="wg" x1="0" x2="1"><stop offset="0" stop-color="#3fa9ff"/><stop offset="1" stop-color="#2ef2c9"/></linearGradient></defs>
-      <path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="url(#wg)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span class="word"><b>UNITY</b><i>LINK</i></span>
-  </span>
+  <div class="brandCol">
+    <span class="brand" aria-label="UnityLink">
+      <svg class="wave" viewBox="0 0 120 64" aria-hidden="true"><defs><linearGradient id="wg" x1="0" x2="1"><stop offset="0" stop-color="#3fa9ff"/><stop offset="1" stop-color="#2ef2c9"/></linearGradient></defs>
+        <path d="M5 27 C9 41 11 60 15 60 C22 60 27 6 37 6 C46 6 51 38 59 38 C67 38 71 24 81 24 C92 24 96 28 105 27 L115 27" fill="none" stroke="url(#wg)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="word"><b>UNITY</b><i>LINK</i><small class="studioTag">STUDIO</small></span>
+    </span>
+    <!-- Solo se ve en telefonos (vease el media query max-width:560px en style.css); en computadoras no ocupa lugar -->
+    <span class="signatureMobile"><span class="sigLabel2" data-i18n="designed_by_label">DISEÑADO POR</span> <span class="sigName2">NACHO PEACE</span></span>
+  </div>
   <div class="topRight">
     <span class="signature" aria-hidden="true">
       <span class="sigText">
@@ -135,6 +142,6 @@
     if (m) document.getElementById('manifestLink').href = '/p/' + m[1] + '/manifest.webmanifest';
   })();
 </script>
-<script src="/project.js?v=20261214u" type="module"></script>
+<script src="/project.js?v=20261214w" type="module"></script>
 </body>
 </html>

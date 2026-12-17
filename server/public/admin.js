@@ -11,7 +11,7 @@ const FREE_BYTES = 10 * 1e9;
 
 const I18N = {
   es: {
-    logout: 'Salir', login_a: 'Panel del', login_b: 'estudio.', password: 'Contraseña', enter: 'Entrar',
+    logout: 'Salir', login_a: 'Panel del', login_b: 'estudio.', password: 'Contraseña', enter: 'Entrar', designed_by_label: 'DISEÑADO POR',
     login_lead: 'Solo tú entras aquí. Tus clientes nunca ven esta página: cada uno recibe el link privado de su proyecto.',
     bad_pw: 'Contraseña incorrecta.', no_pw: 'Falta configurar la contraseña del panel en Cloudflare (ADMIN_PASSWORD).',
     studio_eyebrow: 'UNITYLINK STUDIO', projects: 'Proyectos', new_project: 'Nuevo proyecto', back: '← PROYECTOS',
@@ -37,7 +37,7 @@ const I18N = {
     dl_hint: 'Si el repositorio de GitHub es privado, te pedirá iniciar sesión con tu cuenta antes de dejarte descargar.',
   },
   en: {
-    logout: 'Log out', login_a: 'Studio', login_b: 'panel.', password: 'Password', enter: 'Enter',
+    logout: 'Log out', login_a: 'Studio', login_b: 'panel.', password: 'Password', enter: 'Enter', designed_by_label: 'DESIGNED BY',
     login_lead: 'Only you come in here. Your clients never see this page: each one gets the private link to their project.',
     bad_pw: 'Wrong password.', no_pw: 'The panel password is not set in Cloudflare yet (ADMIN_PASSWORD).',
     studio_eyebrow: 'UNITYLINK STUDIO', projects: 'Projects', new_project: 'New project', back: '← PROJECTS',
