@@ -254,7 +254,7 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 @media (min-width: 700px) and (max-width: 1024px) { main { max-width: 860px; } .controls .ctrl { min-width: 240px; } }
 
 @media (max-width: 560px) {
-  .top { padding: 26px 14px 16px; gap: 8px; flex-wrap: wrap; row-gap: 10px; }
+  .top { padding: 34px 14px 16px; gap: 8px; flex-wrap: wrap; row-gap: 10px; }
   .brand { gap: 8px; }
   .word { font-size: 16px; letter-spacing: .14em; } .wave { width: 34px; height: 20px; }
   .word .studioTag { font-size: .55em; margin-left: .35em; letter-spacing: .16em; color: rgba(232,236,245,.65); }
