@@ -257,7 +257,7 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
   .top { padding: 16px 14px; gap: 8px; flex-wrap: wrap; row-gap: 10px; }
   .brand { gap: 8px; }
   .word { font-size: 16px; letter-spacing: .14em; } .wave { width: 34px; height: 20px; }
-  .word .studioTag { font-size: .42em; margin-left: .35em; }
+  .word .studioTag { font-size: .55em; margin-left: .35em; letter-spacing: .16em; color: rgba(232,236,245,.65); }
   .signatureMobile { display: block; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; }
   .signatureMobile .sigLabel2 { color: var(--text); }
   .signatureMobile .sigName2 { color: var(--mint); }
