@@ -165,15 +165,19 @@ main.wide { max-width: 1080px; }
 .cmtForm input[name=text] { flex: 1; min-width: 180px; }
 .cmtForm input[name=who] { width: 150px; }
 
-/* Ventana de descarga bloqueada */
+/* Ventana de descarga bloqueada. OJO: la tarjeta usa la clase .lockCard (no
+   .modal) a proposito: .modal ya existe en style.css para OTRO modal (el de
+   pedir el nombre, en index.html) con reglas que chocaban con estas (hacian
+   que esta tarjeta saliera estirada a toda la pantalla y todo en una fila en
+   vez de una tarjeta centrada y prolija). */
 .shade { position: fixed; inset: 0; background: rgba(4,6,10,.72); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 20px; }
-.modal { max-width: 420px; padding: 30px; text-align: center; }
-.modal .lockIco { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+.lockCard { max-width: 420px; padding: 30px; text-align: center; }
+.lockCard .lockIco { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   background: rgba(255,200,87,.12); color: var(--amber); }
-.modal .lockIco svg { width: 30px; height: 30px; }
-.modal h3 { margin: 0 0 8px; font-weight: 500; font-size: 22px; }
-.modal p { color: var(--dim); line-height: 1.5; margin: 0 0 20px; }
-.modal .modalActions { display: flex; flex-direction: column; gap: 10px; }
+.lockCard .lockIco svg { width: 30px; height: 30px; }
+.lockCard h3 { margin: 0 0 8px; font-weight: 500; font-size: 22px; }
+.lockCard p { color: var(--dim); line-height: 1.5; margin: 0 0 20px; }
+.lockCard .modalActions { display: flex; flex-direction: column; gap: 10px; }
 
 /* Panel del estudio */
 .adminTop { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 3vh 0 20px; }
