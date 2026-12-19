@@ -148,8 +148,16 @@ def make_logo(size):
     return img
 
 
-def paste_logo(img, cx, cy, size):
-    lg = make_logo(size)
+def make_studio_logo(size):
+    """Logo oficial de UnityLink Studio (onda + STUDIO). Se carga de
+    studio_logo.png, que es el mismo dibujo que server/public/icon.svg.
+    Solo lo usan las piezas del instalador de Studio; el plugin sigue con make_logo."""
+    lg = Image.open(os.path.join(HERE, "studio_logo.png")).convert("RGBA")
+    return lg.resize((size, size), Image.LANCZOS)
+
+
+def paste_logo(img, cx, cy, size, maker=make_logo):
+    lg = maker(size)
     img.paste(lg, (int(cx - size / 2), int(cy - size / 2)), lg)
 
 
@@ -216,14 +224,14 @@ def studio_mock(img, box):
     img.paste(Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB"), (0, 0))
 
 
-def build_portrait(w, h, title, subtitle, mock_fn, out):
+def build_portrait(w, h, title, subtitle, mock_fn, out, logo_maker=make_logo):
     img = vgrad(w, h, BG_TOP, BG_BOT)
     img = add_glow(img, int(w * 0.5), int(h * 0.12), int(w * 1.1), BLUE, 70)
     img = add_glow(img, int(w * 0.9), int(h * 0.55), int(w * 0.9), MINT, 55)
     draw = ImageDraw.Draw(img)
 
     logo_size = int(w * 0.34)
-    paste_logo(img, w / 2, h * 0.145, logo_size)
+    paste_logo(img, w / 2, h * 0.145, logo_size, logo_maker)
     draw = ImageDraw.Draw(img)
 
     size = int(w * 0.135)
@@ -269,7 +277,7 @@ def build_dmg_bg(w, h, out):
     img = add_glow(img, int(w * 0.5), int(h * 0.85), int(w * 0.5), MINT, 40)
     draw = ImageDraw.Draw(img)
     logo_size = int(h * 0.20)
-    paste_logo(img, w / 2, h * 0.145, logo_size)
+    paste_logo(img, w / 2, h * 0.145, logo_size, make_studio_logo)
     draw = ImageDraw.Draw(img)
     title_font = font("DejaVuSans-Bold.ttf", int(h * 0.085))
     grad_text(draw, img, (w / 2, h * 0.30), "UnityLink Studio", title_font, BLUE, MINT)
@@ -290,8 +298,8 @@ def build_mac_bg_logo(size, out):
     print("wrote", out, lg.size)
 
 
-def build_ico(size_base, out):
-    lg = make_logo(256)
+def build_ico(size_base, out, maker=make_logo):
+    lg = maker(256)
     lg.save(out, sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
     print("wrote", out)
 
@@ -311,12 +319,12 @@ if __name__ == "__main__":
     build_portrait(200, 383, "UnityLink", "VST3 - AU - Standalone", plugin_mock,
                     os.path.join(out, "plugin_wizard.png"))
     build_portrait(164, 314, "UnityLink", "Studio - Panel de estudio", studio_mock,
-                    os.path.join(out, "studio_wizard.png"))
+                    os.path.join(out, "studio_wizard.png"), logo_maker=make_studio_logo)
     build_small(55, 58, os.path.join(out, "wizard_small.png"))
     build_dmg_bg(660, 420, os.path.join(out, "studio_dmg_bg.png"))
     build_mac_bg_logo(110, os.path.join(out, "mac_bg_logo.png"))
     build_ico(256, os.path.join(out, "unitylink.ico"))
-    build_ico(256, os.path.join(out, "studio_header.ico"))
+    build_ico(256, os.path.join(out, "studio_header.ico"), make_studio_logo)
 
     to_bmp24(os.path.join(out, "plugin_wizard.png"), os.path.join(out, "plugin_wizard.bmp"))
     to_bmp24(os.path.join(out, "wizard_small.png"), os.path.join(out, "wizard_small.bmp"))

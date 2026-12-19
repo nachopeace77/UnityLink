@@ -55,7 +55,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p build
-          node -e "require('sharp')('../server/public/icon.svg',{density:384}).resize(1024,1024).png().toFile('build/icon.png').then(()=>console.log('ok'))"
+          node -e "require('sharp')('../server/public/studio-icon.svg',{density:384}).resize(1024,1024).png().toFile('build/icon.png').then(()=>console.log('ok'))"
 
       - name: Generar arte de marca del instalador (Pillow)
         shell: bash

@@ -230,8 +230,8 @@ export default {
         theme_color: '#07090f',
         icons: v.cover
           ? [{ src: `/media/p/${m[1]}/cover?v=${v.coverV}`, sizes: '512x512', purpose: 'any' },
-             { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }]
-          : [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
+             { src: '/studio-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }]
+          : [{ src: '/studio-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       };
       return json(manifest, 200, { 'cache-control': 'private, max-age=300' });
     }
