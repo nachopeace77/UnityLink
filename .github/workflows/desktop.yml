@@ -56,6 +56,9 @@ jobs:
         run: |
           mkdir -p build
           node -e "require('sharp')('../server/public/studio-icon.svg',{density:384}).resize(1024,1024).png().toFile('build/icon.png').then(()=>console.log('ok'))"
+          # Icono de Windows armado a mano, tamano por tamano (16-32 solo la onda,
+          # 48 en adelante el logo completo con STUDIO) para que se vea nitido.
+          cp ../installer/assets/studio_icon.ico build/icon.ico
 
       - name: Generar arte de marca del instalador (Pillow)
         shell: bash

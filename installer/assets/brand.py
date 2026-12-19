@@ -324,7 +324,11 @@ if __name__ == "__main__":
     build_dmg_bg(660, 420, os.path.join(out, "studio_dmg_bg.png"))
     build_mac_bg_logo(110, os.path.join(out, "mac_bg_logo.png"))
     build_ico(256, os.path.join(out, "unitylink.ico"))
-    build_ico(256, os.path.join(out, "studio_header.ico"), make_studio_logo)
+    # Icono del instalador de Studio: el mismo .ico nitido de la app (dibujado
+    # tamano por tamano), en vez de achicar la imagen grande.
+    import shutil
+    shutil.copyfile(os.path.join(HERE, "studio_icon.ico"), os.path.join(out, "studio_header.ico"))
+    print("wrote", os.path.join(out, "studio_header.ico"))
 
     to_bmp24(os.path.join(out, "plugin_wizard.png"), os.path.join(out, "plugin_wizard.bmp"))
     to_bmp24(os.path.join(out, "wizard_small.png"), os.path.join(out, "wizard_small.bmp"))
